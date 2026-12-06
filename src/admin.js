@@ -1,3 +1,5 @@
+import { searchBookCatalog, loadBookCandidate } from './library-search.js';
+import { escapeBookText, bookCoverMarkup, bindBookCovers, bookSynopsisMarkup, normalizeSynopsis, normalizeCoverUrl } from './library.js';
 import { getBadgeClass, openModalById, closeModalById, renderGenericHistory, normalizeText, apiFetch } from './utils.js';
 import { renderStudentDashboard } from './student.js';
 import { renderFollowupCenter } from './followup.js';
@@ -642,6 +644,15 @@ export async function renderAdminDashboard(email) {
                         <input type="text" id="book-form-author" placeholder="Ex: Allan Kardec" style="margin-bottom: 0;">
                     </div>
 
+                    <section class="book-catalog-search" aria-label="Buscar dados do livro">
+                        <label for="book-search-isbn">ISBN da edição (opcional)</label>
+                        <input id="book-search-isbn" type="text" placeholder="ISBN de 10 ou 13 caracteres">
+                        <button type="button" id="btn-search-book">Buscar capa e sinopse</button>
+                        <p>Pesquise pelo título e autor acima ou pelo ISBN. Confira a edição antes de usar os dados.</p>
+                        <p id="book-search-status" role="status" aria-live="polite"></p>
+                        <div id="book-search-results"></div>
+                    </section>
+
                     <div style="margin-bottom: 16px;">
                         <label style="display:block; margin-bottom: 6px; color:#fff; font-size:0.85rem;">Sinopse</label>
                         <textarea id="book-form-synopsis" rows="3" placeholder="Breve resumo sobre a leitura..." style="width: 100%; padding: 12px; background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 8px; font-size: 0.9rem; outline: none; resize: vertical;"></textarea>
@@ -652,6 +663,7 @@ export async function renderAdminDashboard(email) {
                         <input type="text" id="book-form-cover" placeholder="https://exemplo.com/capa.jpg" style="margin-bottom: 0;">
                     </div>
 
+                    <div id="book-form-preview" class="book-form-preview" aria-label="Prévia da capa e da sinopse"></div>
                     <div style="margin-bottom: 16px;">
                         <label style="display:block; margin-bottom: 6px; color:#fff; font-size:0.85rem;">Categoria *</label>
                         <input type="text" id="book-form-category" placeholder="Ex: DIVERSOS, RELIGIÃO, MANGÁ" style="margin-bottom: 0;">
@@ -783,8 +795,8 @@ export async function renderAdminDashboard(email) {
         });
     });
 
-    document.querySelectorAll('.tab-button').forEach(btn => {
-        btn.addEventListener('click', (e) => switchTab(e.target.getAttribute('data-tab')));
+    document.querySelectorAll('.tab-container .tab-button[data-tab]').forEach(btn => {
+        btn.addEventListener('click', (e) => switchTab(e.currentTarget.getAttribute('data-tab')));
     });
 
     document.getElementById('btn-export-pdf').addEventListener('click', exportDashboardPDF);
@@ -1225,8 +1237,10 @@ function switchTab(tab) {
     const librarySection = document.getElementById('section-library');
     const followupSection = document.getElementById('section-followup');
 
-    document.querySelectorAll('.tab-button').forEach(btn => btn.classList.remove('active'));
-    document.querySelector(`.tab-button[data-tab="${tab}"]`).classList.add('active');
+    const selectedTab = document.querySelector(`.tab-container .tab-button[data-tab="${tab}"]`);
+    if (!selectedTab) return;
+    document.querySelectorAll('.tab-container .tab-button[data-tab]').forEach(btn => btn.classList.remove('active'));
+    selectedTab.classList.add('active');
 
     adminSection.classList.add('hidden');
     studentSection.classList.add('hidden');
@@ -2424,6 +2438,10 @@ function showFinanceError(msg) {
 // ==========================================
 
 export async function carregarBiblioteca() {
+    ['title', 'author', 'synopsis', 'cover'].forEach(field => {
+        const input = document.getElementById(`book-form-${field}`);
+        if (input) input.oninput = renderBookPreview;
+    });
     if (!window.libraryAdminInitialized) {
         window.libraryAdminInitialized = true;
 
@@ -2477,6 +2495,8 @@ export async function carregarBiblioteca() {
                 document.getElementById('book-form-location').value = "";
                 document.getElementById('book-form-qty').value = "1";
                 document.getElementById('book-form-feedback').innerHTML = "";
+                resetBookSearch();
+                renderBookPreview();
                 openModalById('book-editor-modal');
             });
         }
@@ -2484,9 +2504,14 @@ export async function carregarBiblioteca() {
         const closeBookBtn = document.getElementById('close-book-editor');
         if (closeBookBtn) {
             closeBookBtn.addEventListener('click', () => {
+                resetBookSearch();
                 closeModalById('book-editor-modal');
             });
         }
+
+        document.getElementById('btn-search-book')?.addEventListener('click', searchBookForm);
+        ['title', 'author'].forEach(field => document.getElementById(`book-form-${field}`)?.addEventListener('input', () => resetBookSearch(false)));
+        document.getElementById('book-search-isbn')?.addEventListener('input', () => resetBookSearch(false));
 
         const btnSaveBook = document.getElementById('btn-save-book');
         if (btnSaveBook) {
@@ -2678,31 +2703,23 @@ function renderLibBooks(filterQuery = '') {
         const tr = document.createElement('tr');
         tr.style.background = 'rgba(255, 255, 255, 0.01)';
 
-        let coverCell = '';
-        if (book.capaUrl && book.capaUrl.startsWith('http')) {
-            coverCell = `<img src="${book.capaUrl}" style="width: 40px; height: 55px; object-fit: contain; border-radius: 4px; box-shadow: 0 4px 6px rgba(0,0,0,0.3);">`;
-        } else {
-            coverCell = `
-                <div class="book-cover-css" style="width: 35px; height: 50px; border-radius: 2px 5px 5px 2px; padding: 2px; overflow: hidden; border-left: 2px solid rgba(0,0,0,0.25); background: linear-gradient(135deg, #1e1b4b 0%, #311042 100%);">
-                    <div style="font-size: 0.35rem; font-weight: 700; color: #fff; text-align: center; line-height: 1.1; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin-top: 3px; font-family: sans-serif;">${book.titulo}</div>
-                </div>
-            `;
-        }
+        const coverCell = bookCoverMarkup(book);
+        const displayBook = Object.fromEntries(Object.entries(book).map(([key, value]) => [key, escapeBookText(value)]));
 
         tr.innerHTML = `
             <td data-label="Capa" style="width: 60px;">${coverCell}</td>
-            <td data-label="Título" style="font-weight:600; color:#fff;">${book.titulo}</td>
-            <td data-label="Autor">${book.autor || 'Não informado'}</td>
-            <td data-label="Categoria" style="text-transform: uppercase; font-size: 0.8rem; color: var(--text-muted);">${book.categoria || 'Geral'}</td>
-            <td data-label="Localização Física">${book.localizacao || 'Não cadastrada'}</td>
+            <td data-label="Título" style="font-weight:600; color:#fff;">${displayBook.titulo}</td>
+            <td data-label="Autor">${displayBook.autor || 'Não informado'}</td>
+            <td data-label="Categoria" style="text-transform: uppercase; font-size: 0.8rem; color: var(--text-muted);">${displayBook.categoria || 'Geral'}</td>
+            <td data-label="Localização Física">${displayBook.localizacao || 'Não cadastrada'}</td>
             <td data-label="Qtd Total" style="text-align: center; font-weight: 500;">${book.qtdTotal}</td>
             <td data-label="Disponível" style="text-align: center; font-weight: 700; color:${book.qtdDisponivel > 0 ? '#34d399' : '#f87171'}">${book.qtdDisponivel}</td>
             <td data-label="Ações" style="text-align: center;">
                 <div style="display: flex; gap: 8px; justify-content: center;">
-                    <button class="btn-edit-book" data-id="${book.id}" style="padding: 6px 12px; font-size: 0.75rem; background: rgba(99, 102, 241, 0.1); border: 1px solid rgba(99, 102, 241, 0.2); color: var(--accent); border-radius: 8px; cursor: pointer; font-weight: 600;">
+                    <button class="btn-edit-book" data-id="${displayBook.id}" style="padding: 6px 12px; font-size: 0.75rem; background: rgba(99, 102, 241, 0.1); border: 1px solid rgba(99, 102, 241, 0.2); color: var(--accent); border-radius: 8px; cursor: pointer; font-weight: 600;">
                         Editar
                     </button>
-                    <button class="btn-delete-book" data-id="${book.id}" style="padding: 6px 12px; font-size: 0.75rem; background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.2); color: #f87171; border-radius: 8px; cursor: pointer; font-weight: 600;">
+                    <button class="btn-delete-book" data-id="${displayBook.id}" style="padding: 6px 12px; font-size: 0.75rem; background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.2); color: #f87171; border-radius: 8px; cursor: pointer; font-weight: 600;">
                         Excluir
                     </button>
                 </div>
@@ -2711,6 +2728,8 @@ function renderLibBooks(filterQuery = '') {
 
         booksTableBody.appendChild(tr);
     });
+
+    bindBookCovers(booksTableBody);
 
     document.querySelectorAll('.btn-edit-book').forEach(btn => {
         btn.addEventListener('click', (e) => {
@@ -2727,6 +2746,8 @@ function renderLibBooks(filterQuery = '') {
                 document.getElementById('book-form-location').value = book.localizacao || '';
                 document.getElementById('book-form-qty').value = book.qtdTotal;
                 document.getElementById('book-form-feedback').innerHTML = "";
+                resetBookSearch();
+                renderBookPreview();
                 openModalById('book-editor-modal');
             }
         });
@@ -2744,12 +2765,95 @@ function renderLibBooks(filterQuery = '') {
     });
 }
 
+let bookSearchController;
+function resetBookSearch(clearIsbn = true) {
+    bookSearchController?.abort();
+    bookSearchController = null;
+    const results = document.getElementById('book-search-results');
+    if (results) results.replaceChildren();
+    const status = document.getElementById('book-search-status');
+    if (status) status.textContent = '';
+    const button = document.getElementById('btn-search-book');
+    if (button) button.disabled = false;
+    if (clearIsbn && document.getElementById('book-search-isbn')) document.getElementById('book-search-isbn').value = '';
+}
+
+async function searchBookForm() {
+    resetBookSearch(false);
+    const controller = new AbortController();
+    bookSearchController = controller;
+    const button = document.getElementById('btn-search-book');
+    const status = document.getElementById('book-search-status');
+    const results = document.getElementById('book-search-results');
+    button.disabled = true;
+    status.textContent = 'Consultando catálogos…';
+    try {
+        const { candidates, warnings } = await searchBookCatalog({
+            title: document.getElementById('book-form-title').value,
+            author: document.getElementById('book-form-author').value,
+            isbn: document.getElementById('book-search-isbn').value,
+            signal: controller.signal
+        });
+        if (controller.signal.aborted) return;
+        status.textContent = (candidates.length ? 'Confira título, autor, volume e capa. Os botões preenchem o formulário; salve depois de revisar.' : 'Nenhuma edição encontrada. Tente corrigir o título, abreviar o autor ou usar o ISBN.') + ' ' + warnings.join(' ');
+        for (const candidate of candidates) {
+            const card = document.createElement('article');
+            card.className = 'book-search-result';
+            card.innerHTML = bookCoverMarkup({ titulo: candidate.title, autor: candidate.authors.join(', '), capaUrl: candidate.cover }) +
+                `<div><h3>${escapeBookText(candidate.title)}</h3><p>${escapeBookText(candidate.authors.join(', ') || 'Autor não informado')}</p><p>${escapeBookText([candidate.publisher, candidate.year, candidate.language, candidate.isbn].filter(Boolean).join(' · '))}</p><a href="${escapeBookText(candidate.url)}" target="_blank" rel="noopener noreferrer">Conferir no ${escapeBookText(candidate.source)}</a><div class="book-search-actions"><button type="button" data-use="cover">Usar capa</button><button type="button" data-use="synopsis">Usar sinopse</button></div><div class="book-search-description"></div><p class="book-search-item-status" role="status"></p></div>`;
+            results.append(card);
+            card.querySelector('.book-search-description').innerHTML = bookSynopsisMarkup(candidate.synopsis);
+            let loaded;
+            card.querySelectorAll('[data-use]').forEach(useButton => useButton.addEventListener('click', async () => {
+                const itemStatus = card.querySelector('.book-search-item-status');
+                useButton.disabled = true;
+                itemStatus.textContent = 'Conferindo edição…';
+                try {
+                    loaded = loaded || await loadBookCandidate(candidate, { signal: controller.signal });
+                    if (controller.signal.aborted) return;
+                    const field = useButton.dataset.use;
+                    const value = field === 'cover' ? normalizeCoverUrl(loaded.cover) : normalizeSynopsis(loaded.synopsis);
+                    if (!value) {
+                        itemStatus.textContent = field === 'cover' ? 'Esta edição não tem capa disponível.' : 'Esta edição não tem sinopse em português disponível.';
+                        return;
+                    }
+                    document.getElementById(`book-form-${field}`).value = value;
+                    renderBookPreview();
+                    card.querySelector('.book-search-description').innerHTML = bookSynopsisMarkup(loaded.synopsis);
+                    itemStatus.textContent = (field === 'cover' ? 'Capa aplicada.' : 'Sinopse aplicada.') + ' Confira a prévia e salve o livro.';
+                } catch (error) {
+                    if (!controller.signal.aborted) itemStatus.textContent = 'Não foi possível carregar esta edição. Tente novamente.';
+                } finally { useButton.disabled = false; }
+            }));
+        }
+        bindBookCovers(results);
+    } catch (error) {
+        if (!controller.signal.aborted) status.textContent = error.message;
+    } finally {
+        if (bookSearchController === controller) button.disabled = false;
+    }
+}
+
+function renderBookPreview() {
+    const preview = document.getElementById('book-form-preview');
+    if (!preview) return;
+    const value = field => document.getElementById(`book-form-${field}`)?.value || '';
+    preview.innerHTML = bookCoverMarkup({ titulo: value('title'), autor: value('author'), capaUrl: value('cover') }) +
+        `<div><p class="book-preview-label">Prévia no acervo</p>${bookSynopsisMarkup(value('synopsis'))}</div>`;
+    bindBookCovers(preview);
+}
+
 async function saveBookForm() {
     const id = document.getElementById('book-form-id').value;
     const titulo = document.getElementById('book-form-title').value.trim();
     const autor = document.getElementById('book-form-author').value.trim();
-    const sinopse = document.getElementById('book-form-synopsis').value.trim();
-    const capaUrl = document.getElementById('book-form-cover').value.trim();
+    const sinopse = normalizeSynopsis(document.getElementById('book-form-synopsis').value);
+    const rawCover = document.getElementById('book-form-cover').value.trim();
+    const capaUrl = normalizeCoverUrl(rawCover);
+    if (rawCover && !capaUrl) {
+        document.getElementById('book-form-feedback').textContent = 'Informe um endereço de imagem válido (http ou https).';
+        return;
+    }
     const categoria = document.getElementById('book-form-category').value.trim() || 'Geral';
     const localizacao = document.getElementById('book-form-location').value.trim();
     const qtdTotal = parseInt(document.getElementById('book-form-qty').value.trim()) || 1;
