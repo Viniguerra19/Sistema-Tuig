@@ -1,6 +1,8 @@
+import { escapeBookText, bookCoverMarkup, bindBookCovers, bookSynopsisMarkup } from './library.js';
 import { getAreaClass, getBadgeClass, openModalById, closeModalById, renderGenericHistory, apiFetch } from './utils.js';
 import { renderStudentReflection } from './reflection.js';
 import { renderMembershipSelf } from './membership.js';
+import { renderFeedback } from './feedback.js';
 
 export async function renderStudentDashboard(email, targetContainerId = 'app') {
     const app = document.getElementById(targetContainerId);
@@ -10,6 +12,7 @@ export async function renderStudentDashboard(email, targetContainerId = 'app') {
     app.innerHTML = `
         <div class="dashboard-grid">
             <!-- Coluna Esquerda: Perfil e Logout -->
+            <div class="profile-sidebar">
             <div class="user-card animate-fade-in" style="background: var(--glass-bg); padding: 32px; border-radius: 24px; border: 1px solid var(--glass-border); box-shadow: var(--premium-shadow); display: flex; flex-direction: column; gap: 24px; position: relative; overflow: hidden;">
                 <div style="position: absolute; top: 0; left: 0; right: 0; height: 4px; background: linear-gradient(90deg, var(--primary), var(--accent));"></div>
                 
@@ -43,6 +46,9 @@ export async function renderStudentDashboard(email, targetContainerId = 'app') {
                 </div>
             </div>
 
+                <div data-membership-self></div>
+            </div>
+
             <!-- Coluna Direita: Conteúdo Principal -->
             <div class="main-content-area" style="display: flex; flex-direction: column; gap: 30px;">
                 
@@ -59,20 +65,24 @@ export async function renderStudentDashboard(email, targetContainerId = 'app') {
                 </div>
                 ` : ''}
 
-                <div data-membership-self></div>
+                <div id="reflection-student-container" hidden></div>
+
+                <!-- Minha Frequência -->
+                <div id="frequency-card-container"></div>
 
                 <!-- Controle Financeiro / Mensalidades -->
-                <div id="reflection-student-container" hidden></div>
                 <div id="payment-card-container"></div>
 
                 <!-- Cursos TUIG -->
                 <div id="courses-card-container"></div>
 
+                <div data-anonymous-feedback></div>
+
                 <!-- Biblioteca -->
                 <div id="library-card-container"></div>
 
 
-                <!-- Histórico e Rituais -->
+                <!-- Rituais realizados -->
                 <section class="animate-fade-in">
                     <div id="rituals-list">
                         <div class="loader active"></div>
@@ -190,28 +200,30 @@ export async function renderStudentDashboard(email, targetContainerId = 'app') {
 
     if (!document.getElementById('library-modal')) {
         modalsContainer.insertAdjacentHTML('beforeend', `
-            <div id="library-modal" class="modal">
-                <div class="modal-content" style="max-width: 900px; width: 95%;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:24px;">
-                        <h2 style="margin:0; font-size:1.6rem; font-weight:800; letter-spacing:-0.03em;">Vitrine de Livros</h2>
-                        <span id="close-library-modal" class="close-modal" style="position:static; color:#fff; font-size:1.8rem; line-height:1; cursor:pointer;">&times;</span>
+            <div id="library-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="library-modal-title">
+                <div class="modal-content library-dialog">
+                    <div class="library-dialog-header">
+                        <h2 id="library-modal-title">Biblioteca do Terreiro</h2>
+                        <button type="button" id="close-library-modal" aria-label="Fechar biblioteca">&times;</button>
                     </div>
                     
-                    <p style="color:var(--text-muted); font-size:0.9rem; margin-bottom: 20px;">
+                    <div class="library-dialog-body">
+                    <p class="library-intro">
                         Explore o acervo do terreiro. Você terá <strong>15 dias</strong> para ler e devolver o livro ao terreiro. Após solicitar, confirme a retirada com um administrador físico.
                     </p>
                     
                     <div style="position: relative; margin-bottom: 16px;">
                         <span style="position: absolute; left: 14px; top: 50%; transform: translateY(-50%); font-size:1rem; opacity:0.6;">🔍</span>
-                        <input type="text" id="library-search-input" placeholder="Buscar por título ou autor..." style="padding: 12px 12px 12px 40px; border-radius: 12px; margin-bottom: 0; box-sizing: border-box;">
+                        <input type="text" id="library-search-input" aria-label="Buscar livros por título ou autor" placeholder="Buscar por título ou autor..." style="padding: 12px 12px 12px 40px; border-radius: 12px; margin-bottom: 0; box-sizing: border-box;">
                     </div>
 
                     <div id="library-categories-container" style="display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 20px; scrollbar-width: none; -ms-overflow-style: none;">
                         <!-- Injetado dinamicamente via JS -->
                     </div>
                     
-                    <div id="library-books-list" class="books-grid">
+                    <div id="library-books-list" class="books-grid" aria-live="polite">
                         <!-- Injetado via Javascript -->
+                    </div>
                     </div>
                 </div>
             </div>
@@ -281,12 +293,31 @@ export async function renderStudentDashboard(email, targetContainerId = 'app') {
     if (closeLibBtn) {
         closeLibBtn.addEventListener('click', () => {
             closeModalById('library-modal');
+            document.getElementById('btn-open-library')?.focus();
+        });
+        const libraryModal = document.getElementById('library-modal');
+        libraryModal.addEventListener('click', (event) => {
+            if (event.target === libraryModal) closeLibBtn.click();
+        });
+        libraryModal.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') closeLibBtn.click();
+            if (event.key !== 'Tab') return;
+            const controls = [...libraryModal.querySelectorAll('button:not(:disabled), input, summary')].filter(el => el.getClientRects().length);
+            const first = controls[0];
+            const last = controls[controls.length - 1];
+            if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault();
+                last?.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first?.focus();
+            }
         });
     }
 
     const searchLibInput = document.getElementById('library-search-input');
     if (searchLibInput) {
-        searchLibInput.addEventListener('keyup', (e) => {
+        searchLibInput.addEventListener('input', (e) => {
             renderBooksShowcase(e.target.value);
         });
     }
@@ -410,6 +441,7 @@ export async function renderStudentDashboard(email, targetContainerId = 'app') {
 
         if (json.status === "success") {
             showUserData(json.data);
+            if (json.data?.user) renderFeedback(app.querySelector('[data-anonymous-feedback]'), email);
             renderStudentCourses(email);
             renderStudentLibrary(email);
         } else {
@@ -605,6 +637,8 @@ function showUserData(data) {
     }
 
     listDiv.innerHTML = '';
+    const frequencyContainer = document.getElementById('frequency-card-container');
+    frequencyContainer.innerHTML = '';
 
     if (data.frequencyStats && data.frequencyStats.total > 0) {
         window.userEventHistory = data.eventHistory;
@@ -634,7 +668,7 @@ function showUserData(data) {
                 <span>📅</span> Ver Histórico Completo
             </button>
         `;
-        listDiv.appendChild(freqDiv);
+        frequencyContainer.appendChild(freqDiv);
 
         document.getElementById('btn-open-history').addEventListener('click', () => {
             openModalById('history-modal', window.filterHistory, window.userEventHistory, 'filter-month');
@@ -642,9 +676,7 @@ function showUserData(data) {
     }
 
     if (!data.rituals || data.rituals.length === 0) {
-        if (!data.frequencyStats || data.frequencyStats.total === 0) {
-            listDiv.innerHTML += '<p style="text-align: center; color: var(--text-muted); margin-top: 20px;">Nenhum registro encontrado.</p>';
-        }
+        listDiv.innerHTML = '<h3 style="text-align: center; color: var(--text-muted);">Rituais realizados</h3><p style="text-align: center; color: var(--text-muted); margin-top: 20px;">Nenhum ritual realizado registrado.</p>';
         return;
     }
 
@@ -895,6 +927,8 @@ export async function renderStudentLibrary(email) {
                 window.activeLibraryCategory = 'Todos';
                 openModalById('library-modal');
                 renderBooksShowcase('');
+                document.querySelector('.library-dialog-body').scrollTop = 0;
+                document.getElementById('close-library-modal').focus();
             });
         } else {
             const listDiv = document.getElementById('student-loans-list');
@@ -1134,52 +1168,33 @@ export function renderBooksShowcase(filterQuery = '') {
             }
         }
 
-        let coverHtml = '';
-        if (book.capaUrl && book.capaUrl.startsWith('http')) {
-            coverHtml = `
-                <div class="book-cover-container">
-                    <img src="${book.capaUrl}" class="book-cover-img" alt="Capa de ${book.titulo}">
-                </div>
-            `;
-        } else {
-            coverHtml = `
-                <div class="book-cover-container">
-                    <div class="book-cover-css">
-                        <div class="book-cover-css-title">${book.titulo}</div>
-                        <div class="book-cover-css-author">${book.autor}</div>
-                    </div>
-                </div>
-            `;
-        }
+        const coverHtml = bookCoverMarkup(book);
+        const synopsisHtml = bookSynopsisMarkup(book.sinopse);
+        const displayBook = Object.fromEntries(Object.entries(book).map(([key, value]) => [key, escapeBookText(value)]));
 
         card.innerHTML = `
             ${coverHtml}
-            <div style="flex: 1; display: flex; flex-direction: column; justify-content: space-between; min-width: 0;">
+            <div class="book-info">
                 <div>
-                    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 8px;">
+                    <div class="book-heading">
                         <div style="flex: 1; min-width: 0;">
-                            <h4 class="book-info-title" title="${book.titulo}">${book.titulo}</h4>
+                            <h4 class="book-info-title" title="${displayBook.titulo}">${displayBook.titulo}</h4>
                         </div>
                         <div style="flex-shrink: 0;">
                             ${statusBadge}
                         </div>
                     </div>
                     <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 8px;">
-                        <span class="badge-loan" style="font-size: 0.65rem; padding: 3px 8px; border-radius: 10px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); color: var(--text-muted); text-transform: uppercase;">${book.categoria || 'Geral'}</span>
+                        <span class="badge-loan" style="font-size: 0.65rem; padding: 3px 8px; border-radius: 10px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); color: var(--text-muted); text-transform: uppercase;">${displayBook.categoria || 'Geral'}</span>
                     </div>
-                    <p class="book-info-author" title="${book.autor}">por ${book.autor || 'Autor desconhecido'}</p>
+                    <p class="book-info-author" title="${displayBook.autor}">por ${displayBook.autor || 'Autor desconhecido'}</p>
                     
-                    <div class="book-info-detail">📍 Local: <strong>${book.localizacao || 'Não especificado'}</strong></div>
+                    <div class="book-info-detail">📍 Local: <strong>${displayBook.localizacao || 'Não especificado'}</strong></div>
                     <div class="book-info-detail">📚 Prazo: <strong>15 Dias de empréstimo</strong></div>
                     
-                    ${book.sinopse ? `
-                        <div style="margin-top: 10px; margin-bottom: 12px;">
-                            <button class="book-synopsis-toggle" data-id="${book.id}">Ver Sinopse</button>
-                            <div class="book-synopsis-text" id="synopsis-${book.id}">${book.sinopse}</div>
-                        </div>
-                    ` : '<div style="height: 15px;"></div>'}
+                    ${synopsisHtml}
                 </div>
-                <div style="margin-top: auto;">
+                <div class="book-action">
                     ${actionButton}
                 </div>
             </div>
@@ -1188,22 +1203,7 @@ export function renderBooksShowcase(filterQuery = '') {
         listDiv.appendChild(card);
     });
 
-    // Bind para toggles de sinopse
-    listDiv.querySelectorAll('.book-synopsis-toggle').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-            const id = e.currentTarget.getAttribute('data-id');
-            const synDiv = document.getElementById(`synopsis-${id}`);
-            if (synDiv) {
-                if (synDiv.style.display === 'block') {
-                    synDiv.style.display = 'none';
-                    e.currentTarget.innerText = 'Ver Sinopse';
-                } else {
-                    synDiv.style.display = 'block';
-                    e.currentTarget.innerText = 'Fechar Sinopse';
-                }
-            }
-        });
-    });
+    bindBookCovers(listDiv);
 
     // Bind para solicitação de empréstimo
     listDiv.querySelectorAll('.btn-request-loan').forEach(btn => {

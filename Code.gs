@@ -14,6 +14,40 @@ const NOME_ABA_MENSALIDADES = "Mensalidades";
 const NOME_ABA_LIVROS = "Livros";
 const NOME_ABA_EMPRESTIMOS = "Empréstimos";
 const NOME_ABA_CURSO_TUIG = "curso tuig";
+const NOME_ABA_FEEDBACK = 'Feedback da administração';
+const FEEDBACK_HEADERS = ['Enviado em', 'Nome', 'E-mail', 'Turma', 'Mensagem'];
+
+function saveFeedback(data) {
+  const message = typeof data?.message === 'string' ? data.message.trim() : '';
+  if (!message || message.length > 5000) {
+    throw new Error('Escreva uma mensagem de até 5.000 caracteres.');
+  }
+  const sender = memberRecord(data.actorEmail).values;
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+    const sheet = ss.getSheetByName(NOME_ABA_FEEDBACK) || ss.insertSheet(NOME_ABA_FEEDBACK);
+    const lastRow = sheet.getLastRow();
+    if (lastRow === 0) {
+      sheet.getRange(1, 1, 1, FEEDBACK_HEADERS.length).setValues([FEEDBACK_HEADERS]);
+      sheet.setFrozenRows(1);
+      sheet.setColumnWidth(5, 560);
+    }
+
+    const row = Math.max(1, lastRow) + 1;
+    if (row > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), 1);
+    const sentAt = Utilities.formatDate(new Date(), ss.getSpreadsheetTimeZone(), 'dd/MM/yyyy HH:mm:ss');
+    const values = [sentAt, fuText(sender[1]), fuEmail(sender[0]), fuText(sender[5]), message];
+    const cells = values.map(value => SpreadsheetApp.newRichTextValue().setText(value).build());
+    sheet.getRange(row, 1, 1, cells.length).setRichTextValues([cells]);
+    sheet.getRange(row, 5).setWrap(true);
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+}
 
 // Ciclo de vínculo: o histórico de afastamentos permanece separado do cadastro.
 const MEMBERSHIP_SHEET = 'Histórico de vínculos';
@@ -643,6 +677,9 @@ function doPost(e) {
     const actor = (payload.data || {}).actorEmail || (payload.data || {}).adminEmail || (payload.data || {}).email || (payload.data || {}).registeredBy;
     if (!actor || !getUserRole(actor)) throw new Error('Acesso encerrado ou cadastro inativo.');
     switch (action) {
+      case 'saveFeedback':
+        saveFeedback({ message: payload.data.message, actorEmail: actor });
+        return createJsonResponse({ status: 'success' });
       case 'saveReflection':
         return createJsonResponse({ status: 'success', data: reflectionSave(payload.data || {}) });
       case 'saveFollowupEvent':

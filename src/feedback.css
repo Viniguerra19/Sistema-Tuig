@@ -1,0 +1,46 @@
+.anonymous-feedback {
+    padding: clamp(20px, 4vw, 32px);
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: 24px;
+    box-shadow: var(--premium-shadow);
+}
+
+.anonymous-feedback h3 {
+    margin: 0 0 8px;
+    font-size: 1.3rem;
+}
+
+.anonymous-feedback p {
+    color: var(--text-muted);
+    line-height: 1.5;
+    margin: 0 0 16px;
+}
+
+.anonymous-feedback form {
+    display: grid;
+    gap: 10px;
+}
+
+.anonymous-feedback textarea {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid var(--glass-border);
+    border-radius: 12px;
+    background: rgba(0, 0, 0, 0.2);
+    color: inherit;
+    font: inherit;
+    resize: vertical;
+}
+
+.anonymous-feedback button {
+    justify-self: start;
+}
+
+.anonymous-feedback .anonymous-feedback-status {
+    margin: 0;
+}
+
+.anonymous-feedback-status:empty {
+    margin-top: -10px;
+}
