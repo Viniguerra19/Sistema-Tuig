@@ -1,6 +1,6 @@
 /**
  * Aniversários TUIG: cadastro único em Usuários!J (dia/mês).
- * Instalar no MESMO projeto Apps Script de Code.gs. Ver ANIVERSARIOS.md.
+ * Instalar no MESMO projeto Apps Script de Code.gs. Ver README.md.
  * Nenhum envio ocorre ao migrar, visualizar ou abrir a planilha.
  */
 const ANIV_COLUMN = 10;
@@ -166,12 +166,14 @@ function anivConfig() {
   return { enabled: p.getProperty('ANIVERSARIOS_ATIVO') === 'SIM',
     instance: anivText(p.getProperty('ANIVERSARIOS_WAPI_INSTANCE_ID') || p.getProperty('WAPI_INSTANCE_ID')),
     token: anivText(p.getProperty('ANIVERSARIOS_WAPI_TOKEN') || p.getProperty('WAPI_TOKEN')),
+    email: anivText(p.getProperty('ANIVERSARIOS_AVISO_EMAIL') || 'viniciusguerra19@icloud.com'),
     // Mesmo destino pessoal do sistema antigo. Pode ser alterado nas Propriedades do script.
     personal: anivText(p.getProperty('ANIVERSARIOS_AVISO_TELEFONE') || '5511934615897'), groups };
 }
 
 function anivValidateConfig(config) {
   if (!config.instance || !config.token) throw new Error('Informe WAPI_INSTANCE_ID e WAPI_TOKEN nas Propriedades do script (ou ANIVERSARIOS_WAPI_INSTANCE_ID e ANIVERSARIOS_WAPI_TOKEN se usar outra instância).');
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(config.email)) throw new Error('ANIVERSARIOS_AVISO_EMAIL precisa conter um e-mail válido.');
   if (config.personal && !/^\d{10,15}$/.test(config.personal)) throw new Error('ANIVERSARIOS_AVISO_TELEFONE deve conter apenas país, DDD e número.');
   if (!config.personal && !Object.values(config.groups).some(Boolean)) throw new Error('Configure pelo menos um destino dos aniversários.');
   Object.keys(config.groups).forEach(group => {
@@ -205,6 +207,18 @@ function anivSend(config, destination, message) {
   if (!body || body.error || body.success === false || ['error','failed'].includes(String(body.status).toLowerCase())) {
     throw new Error('A W-API não confirmou o envio. Confira o provedor antes de repetir.');
   }
+}
+
+function anivBirthdayEmail(plan, people) {
+  const displayDate = plan.data.split('-').reverse().join('/');
+  const list = people.map(person => '- ' + person.nome + ' — ' + person.turmas.join(', ')).join('\n');
+  const messages = people.map(person => person.nome + ' — ' + person.turmas.join(', ') +
+    '\n\n' + anivMessage(person.nome)).join('\n\n----------------------------------------\n\n');
+  return {
+    subject: 'Aniversários TUIG hoje — ' + displayDate,
+    body: 'Bom dia!\n\nAniversariantes de hoje (' + displayDate + '):\n\n' + list +
+      '\n\nTEXTOS PRONTOS PARA ENVIAR\n\n' + messages
+  };
 }
 
 function verificarAniversariosTuig() {
@@ -242,6 +256,25 @@ function verificarAniversariosTuig() {
         }
       });
     });
+    if (plan.aniversariantes.length) {
+      const key = 'ANIV_EMAIL_ENVIO_' + memberHash(config.email);
+      const previous = props.getProperty(key) || '';
+      if (previous.split('|')[0] === plan.data) {
+        result.ignorados++;
+        if (previous !== plan.data + '|aceito') result.falhas.push({ nome: 'Resumo diário', destino: config.email, chave: key, motivo: 'Tentativa anterior sem confirmação. Confira a caixa de entrada antes de qualquer reenvio.' });
+      } else {
+        // Reserva antes do envio para impedir e-mails duplicados se o resultado ficar incerto.
+        props.setProperty(key, plan.data + '|pendente');
+        try {
+          const email = anivBirthdayEmail(plan, plan.aniversariantes);
+          MailApp.sendEmail(config.email, email.subject, email.body);
+          props.setProperty(key, plan.data + '|aceito');
+          result.aceitos++;
+        } catch (e) {
+          result.falhas.push({ nome: 'Resumo diário', destino: config.email, chave: key, motivo: 'Envio de e-mail sem confirmação. Confira a caixa de entrada antes de qualquer reenvio.' });
+        }
+      }
+    }
     Logger.log(JSON.stringify(result));
     // Faz o gatilho sinalizar falha ao responsável, sem reenviar destinos já tentados.
     if (result.falhas.length) {
