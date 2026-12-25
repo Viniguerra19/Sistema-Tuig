@@ -1,10 +1,11 @@
+import { billingYearOptions } from './billing.js';
 import { escapeBookText, bookCoverMarkup, bindBookCovers, bookSynopsisMarkup } from './library.js';
 import { getAreaClass, getBadgeClass, openModalById, closeModalById, renderGenericHistory, apiFetch } from './utils.js';
 import { renderStudentReflection } from './reflection.js';
 import { renderMembershipSelf } from './membership.js';
 import { renderFeedback } from './feedback.js';
 
-export async function renderStudentDashboard(email, targetContainerId = 'app') {
+export async function renderStudentDashboard(email, targetContainerId = 'app', paymentYear) {
     const app = document.getElementById(targetContainerId);
     if (!app) return;
 
@@ -376,6 +377,8 @@ export async function renderStudentDashboard(email, targetContainerId = 'app') {
         btn.innerHTML = '<span style="font-size: 0.9rem; opacity: 0.8;">Enviando...</span>';
         btn.disabled = true;
 
+        const month = window.currentUploadMonth;
+        const year = window.currentUploadYear;
         const reader = new FileReader();
         reader.onload = async function (e) {
             const base64Data = e.target.result;
@@ -386,8 +389,8 @@ export async function renderStudentDashboard(email, targetContainerId = 'app') {
                     data: {
                         email: email,
                         nome: userName,
-                        mes: window.currentUploadMonth,
-                        ano: new Date().getFullYear(),
+                        mes: month,
+                        ano: year,
                         fileBase64: base64Data,
                         fileName: file.name,
                         mimeType: file.type,
@@ -399,7 +402,7 @@ export async function renderStudentDashboard(email, targetContainerId = 'app') {
                     feedback.innerHTML = '<span style="color:var(--success)">Comprovante enviado com sucesso!</span>';
                     setTimeout(() => {
                         closeModalById('upload-receipt-modal');
-                        renderStudentDashboard(email, targetContainerId);
+                        renderStudentDashboard(email, targetContainerId, year);
                     }, 2000);
                 } else {
                     feedback.innerHTML = `<span style="color:var(--danger)">Erro: ${json.message}</span>`;
@@ -465,15 +468,19 @@ export async function renderStudentDashboard(email, targetContainerId = 'app') {
         });
     }
 
-    document.getElementById('filter-year').addEventListener('change', window.filterHistory);
+    document.getElementById('filter-year').addEventListener('change', event => {
+        const events = window.userEventHistory.filter(item => item.data.split('/')[2] === event.target.value);
+        openModalById('history-modal', window.filterHistory, events, 'filter-month');
+    });
     document.getElementById('filter-month').addEventListener('change', window.filterHistory);
 
     // Fetch Data
     try {
-        const json = await apiFetch('getUserData', { params: { email } });
+        const json = await apiFetch('getUserData', { params: { email, ...(paymentYear ? { ano: paymentYear } : {}) } });
 
         if (json.status === "success") {
             showUserData(json.data);
+            if (json.data?.user) renderStudentPayments(json.data);
             if (json.data?.user) renderFeedback(app.querySelector('[data-anonymous-feedback]'), email);
             renderStudentCourses(email);
             renderStudentLibrary(email);
@@ -567,146 +574,62 @@ function showUserData(data) {
     }
 
     // Renderizar painel financeiro (Mensalidades)
-    const paymentContainer = document.getElementById('payment-card-container');
-    if (paymentContainer) {
-        paymentContainer.innerHTML = '';
-
-        const meses = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
-        const currentYear = new Date().getFullYear();
-
-        const payCard = document.createElement('div');
-        payCard.className = 'presence-card animate-fade-in';
-        payCard.style.background = 'var(--glass-bg)';
-        payCard.style.padding = '24px';
-        payCard.style.borderRadius = '20px';
-        payCard.style.border = '1px solid var(--glass-border)';
-        payCard.style.boxShadow = 'var(--premium-shadow)';
-        payCard.style.marginBottom = '20px';
-        payCard.style.position = 'relative';
-
-        let gridHtml = '';
-        meses.forEach(m => {
-            const payInfo = data.payments ? data.payments[m] : null;
-            let status = "Em Aberto";
-            let link = "";
-            let obsAluno = "";
-            let obsAdmin = "";
-
-            if (payInfo) {
-                status = payInfo.status;
-                link = payInfo.link;
-                obsAluno = payInfo.obsAluno;
-                obsAdmin = payInfo.obsAdmin;
-            }
-
-            let badgeColor = "#ef4444"; // Aberto (Red)
-            let badgeText = "Em Aberto";
-            let actionBtn = "";
-
-            if (status === "Aprovado" || status === "Pago") {
-                badgeColor = "#10b981"; // Pago (Green)
-                badgeText = "Pago";
-                if (link) {
-                    actionBtn = `<a href="${link}" target="_blank" style="font-size:0.75rem; color:var(--accent); text-decoration:none; margin-top:8px; display:inline-block; font-weight:500;">📎 Ver Recibo</a>`;
-                }
-            } else if (status === "Pendente") {
-                badgeColor = "#f59e0b"; // Pendente (Orange)
-                badgeText = "Pendente";
-                if (link) {
-                    actionBtn = `<a href="${link}" target="_blank" style="font-size:0.75rem; color:var(--accent); text-decoration:none; margin-top:8px; display:inline-block; font-weight:500;">📎 Ver Recibo</a>`;
-                }
-            } else if (status === "Rejeitado") {
-                badgeColor = "#ef4444"; // Rejeitado (Red)
-                badgeText = "Recusado";
-                actionBtn = `
-                    <button class="btn-upload-receipt-trigger" data-month="${m}" style="margin-top:8px; padding:6px 10px; font-size:0.75rem; background:rgba(239, 68, 68, 0.1); border:1px solid rgba(239, 68, 68, 0.2); color:#fff; border-radius:8px; cursor:pointer; font-weight:600; width:100%; transition:all 0.2s;">
-                        Reenviar 📎
-                    </button>
-                    ${obsAdmin ? `<div style="font-size:0.7rem; color:#ef4444; margin-top:6px; font-style:italic; line-height:1.2; word-break:break-word;">Motivo: ${obsAdmin}</div>` : ''}
-                `;
-            } else {
-                actionBtn = `
-                    <button class="btn-upload-receipt-trigger" data-month="${m}" style="margin-top:8px; padding:6px 10px; font-size:0.75rem; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.15); color:#fff; border-radius:8px; cursor:pointer; font-weight:600; width:100%; transition:all 0.2s;">
-                        Anexar 📎
-                    </button>
-                `;
-            }
-
-            gridHtml += `
-                <div style="background:rgba(255,255,255,0.015); border:1px solid rgba(255,255,255,0.05); border-radius:14px; padding:12px; display:flex; flex-direction:column; align-items:center; justify-content:space-between; text-align:center; min-height:110px;">
-                    <span style="font-weight:700; color:#fff; font-size:0.85rem;">${m}</span>
-                    <span class="badge" style="background:${badgeColor}15; color:${badgeColor}; border:1px solid ${badgeColor}30; font-size:0.6rem; padding:2px 6px; border-radius:4px; margin-top:6px; text-transform:uppercase;">
-                        ${badgeText}
-                    </span>
-                    ${actionBtn}
-                </div>
-            `;
-        });
-
-        payCard.innerHTML = `
-            <h3 style="margin-top:0; margin-bottom:6px; font-weight:700; font-size:1.2rem; color:#fff; letter-spacing:-0.02em;">Mensalidades de ${currentYear}</h3>
-            <p style="color:var(--text-muted); font-size:0.85rem; margin-bottom:20px;">Acompanhe o status e envie comprovantes para a administração.</p>
-            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); gap:10px;">
-                ${gridHtml}
-            </div>
-        `;
-        paymentContainer.appendChild(payCard);
-
-        // Bind upload triggers
-        document.querySelectorAll('.btn-upload-receipt-trigger').forEach(btn => {
-            btn.addEventListener('click', (e) => {
-                const m = e.currentTarget.getAttribute('data-month');
-                window.currentUploadMonth = m;
-                document.getElementById('upload-receipt-month').innerText = m;
-                const feedback = document.getElementById('upload-receipt-feedback');
-                if (feedback) feedback.innerHTML = '';
-                const fileInput = document.getElementById('receipt-file-input');
-                if (fileInput) fileInput.value = '';
-                const obsInput = document.getElementById('receipt-obs-input');
-                if (obsInput) obsInput.value = '';
-                openModalById('upload-receipt-modal');
-            });
-        });
-    }
-
     listDiv.innerHTML = '';
     const frequencyContainer = document.getElementById('frequency-card-container');
     frequencyContainer.innerHTML = '';
 
-    if (data.frequencyStats && data.frequencyStats.total > 0) {
-        window.userEventHistory = data.eventHistory;
+    if (Array.isArray(data.eventHistory)) {
+        const currentYear = data.billing?.currentYear || new Date().getFullYear();
+        const yearSelect = document.createElement('label');
+        yearSelect.className = 'billing-year';
+        yearSelect.innerHTML = `Ano <select>${billingYearOptions(currentYear)}</select>`;
+        frequencyContainer.append(yearSelect);
+        const events = data.eventHistory;
+        const select = yearSelect.querySelector('select');
+        function showFrequency() {
+            const year = Number(select.value);
+            const yearEvents = events.filter(event => Number(event.data.split('/')[2]) === year);
+            const total = yearEvents.length;
+            const present = yearEvents.filter(event => ['Presente', 'Abono'].includes(event.status)).length;
+            const stats = { total, present, percentage: total ? Math.round(100 * present / total) : 0 };
+            frequencyContainer.querySelector('.ritual-card')?.remove();
 
-        const freqDiv = document.createElement('div');
-        freqDiv.className = 'ritual-card';
-        freqDiv.style.background = 'rgba(16, 185, 129, 0.05)';
-        freqDiv.style.border = '1px solid rgba(16, 185, 129, 0.2)';
-        freqDiv.style.display = 'block';
-        freqDiv.style.padding = '24px';
+            const freqDiv = document.createElement('div');
+            freqDiv.className = 'ritual-card';
+            freqDiv.style.background = 'rgba(16, 185, 129, 0.05)';
+            freqDiv.style.border = '1px solid rgba(16, 185, 129, 0.2)';
+            freqDiv.style.display = 'block';
+            freqDiv.style.padding = '24px';
 
-        freqDiv.innerHTML = `
-            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap: 20px; margin-bottom:15px;">
-                <h3 style="margin:0; font-size:1.2rem; color:#fff; font-weight: 600;">Minha Frequência</h3>
-                <div style="text-align: right;">
-                    <span class="badge" style="background:${data.frequencyStats.percentage >= 70 ? '#10b981' : '#f59e0b'}; padding: 8px 12px; font-size: 0.9rem; display: inline-block;">
-                        ${data.frequencyStats.percentage}% Assiduidade
-                    </span>
+            freqDiv.innerHTML = `
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap: 20px; margin-bottom:15px;">
+                    <h3 style="margin:0; font-size:1.2rem; color:#fff; font-weight: 600;">Minha Frequência · ${year}</h3>
+                    <div style="text-align: right;">
+                        <span class="badge" style="background:${stats.percentage >= 70 ? '#10b981' : '#f59e0b'}; padding: 8px 12px; font-size: 0.9rem; display: inline-block;">
+                            ${stats.percentage}% Assiduidade
+                        </span>
+                    </div>
                 </div>
-            </div>
-            
-            <p style="color:var(--text-muted); font-size:0.95rem; line-height: 1.5; margin-bottom: 20px;">
-                Você compareceu a <strong style="color:#fff; font-size: 1rem;">${data.frequencyStats.present}</strong> de <strong style="color:#fff; font-size: 1rem;">${data.frequencyStats.total}</strong> eventos.
-            </p>
 
-            <progress class="attendance-progress" aria-label="Presenças em eventos" max="${Number(data.frequencyStats.total)}" value="${Number(data.frequencyStats.present)}"></progress>
-            <button id="btn-open-history" style="width:100%; padding:12px; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); color:#fff; border-radius:8px; cursor:pointer; font-size:0.9rem; display:flex; align-items:center; justify-content:center; gap:8px;">
-                <span>📅</span> Histórico e justificativas
-            </button>
-        `;
-        frequencyContainer.appendChild(freqDiv);
+                <p style="color:var(--text-muted); font-size:0.95rem; line-height: 1.5; margin-bottom: 20px;">
+                    Você compareceu a <strong style="color:#fff; font-size: 1rem;">${stats.present}</strong> de <strong style="color:#fff; font-size: 1rem;">${stats.total}</strong> eventos.
+                </p>
 
-        document.getElementById('btn-open-history').addEventListener('click', () => {
-            openModalById('history-modal', window.filterHistory, window.userEventHistory, 'filter-month');
-        });
+                <progress class="attendance-progress" aria-label="Presenças em eventos" max="${Math.max(1, stats.total)}" value="${Number(stats.present)}"></progress>
+                <button id="btn-open-history" style="width:100%; padding:12px; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); color:#fff; border-radius:8px; cursor:pointer; font-size:0.9rem; display:flex; align-items:center; justify-content:center; gap:8px;">
+                    <span>📅</span> Histórico e justificativas
+                </button>
+            `;
+            frequencyContainer.appendChild(freqDiv);
+
+            document.getElementById('btn-open-history').addEventListener('click', () => {
+                window.userEventHistory = events;
+                document.getElementById('filter-year').innerHTML = billingYearOptions(currentYear, year);
+                openModalById('history-modal', window.filterHistory, yearEvents, 'filter-month');
+            });
+        }
+        select.addEventListener('change', showFrequency);
+        showFrequency();
     }
 
     if (!data.rituals || data.rituals.length === 0) {
@@ -1614,3 +1537,143 @@ function openCourseEnrollModal(email, courseName, priceStr, userName, userTurma)
 }
 
 window.renderStudentCourses = renderStudentCourses;
+
+function renderStudentPayments(data) {
+    const paymentContainer = document.getElementById('payment-card-container');
+    if (paymentContainer) {
+        paymentContainer.innerHTML = '';
+
+        const meses = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+        const now = new Date();
+        const { year, currentYear, currentMonth } = data.billing || {
+            year: now.getFullYear(), currentYear: now.getFullYear(), currentMonth: now.getMonth()
+        };
+        const years = billingYearOptions(currentYear, year);
+
+        const payCard = document.createElement('div');
+        payCard.className = 'presence-card animate-fade-in';
+        payCard.style.background = 'var(--glass-bg)';
+        payCard.style.padding = '24px';
+        payCard.style.borderRadius = '20px';
+        payCard.style.border = '1px solid var(--glass-border)';
+        payCard.style.boxShadow = 'var(--premium-shadow)';
+        payCard.style.marginBottom = '20px';
+        payCard.style.position = 'relative';
+
+        let gridHtml = '';
+        meses.forEach(m => {
+            const payInfo = data.payments ? data.payments[m] : null;
+            let status = "Em Aberto";
+            let link = "";
+            let obsAluno = "";
+            let obsAdmin = "";
+
+            if (payInfo) {
+                status = payInfo.status;
+                link = payInfo.link;
+                obsAluno = payInfo.obsAluno;
+                obsAdmin = payInfo.obsAdmin;
+            }
+
+            let badgeColor = "#ef4444"; // Aberto (Red)
+            let badgeText = "Em Aberto";
+            let actionBtn = "";
+
+            if (status === "Aprovado" || status === "Pago") {
+                badgeColor = "#10b981"; // Pago (Green)
+                badgeText = "Pago";
+                if (link) {
+                    actionBtn = `<a href="${link}" target="_blank" style="font-size:0.75rem; color:var(--accent); text-decoration:none; margin-top:8px; display:inline-block; font-weight:500;">📎 Ver Recibo</a>`;
+                }
+            } else if (status === "Pendente") {
+                badgeColor = "#f59e0b"; // Pendente (Orange)
+                badgeText = "Pendente";
+                if (link) {
+                    actionBtn = `<a href="${link}" target="_blank" style="font-size:0.75rem; color:var(--accent); text-decoration:none; margin-top:8px; display:inline-block; font-weight:500;">📎 Ver Recibo</a>`;
+                }
+            } else if (status === "Rejeitado") {
+                badgeColor = "#ef4444"; // Rejeitado (Red)
+                badgeText = "Recusado";
+                actionBtn = `
+                    <button class="btn-upload-receipt-trigger" data-month="${m}" style="margin-top:8px; padding:6px 10px; font-size:0.75rem; background:rgba(239, 68, 68, 0.1); border:1px solid rgba(239, 68, 68, 0.2); color:#fff; border-radius:8px; cursor:pointer; font-weight:600; width:100%; transition:all 0.2s;">
+                        Reenviar 📎
+                    </button>
+                    ${obsAdmin ? `<div style="font-size:0.7rem; color:#ef4444; margin-top:6px; font-style:italic; line-height:1.2; word-break:break-word;">Motivo: ${obsAdmin}</div>` : ''}
+                `;
+            } else {
+                actionBtn = `
+                    <button class="btn-upload-receipt-trigger" data-month="${m}" style="margin-top:8px; padding:6px 10px; font-size:0.75rem; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.15); color:#fff; border-radius:8px; cursor:pointer; font-weight:600; width:100%; transition:all 0.2s;">
+                        Anexar 📎
+                    </button>
+                `;
+            }
+
+            const canUpload = year <= currentYear ||
+                (currentYear === 2026 && currentMonth === 11 && year === 2027 && m === 'Janeiro');
+            if (!canUpload && !payInfo) {
+                badgeText = 'Em breve';
+                badgeColor = '#bac6da';
+            }
+            if (!canUpload && actionBtn.includes('btn-upload-receipt-trigger')) actionBtn = '';
+
+            gridHtml += `
+                <div style="background:rgba(255,255,255,0.015); border:1px solid rgba(255,255,255,0.05); border-radius:14px; padding:12px; display:flex; flex-direction:column; align-items:center; justify-content:space-between; text-align:center; min-height:110px;">
+                    <span style="font-weight:700; color:#fff; font-size:0.85rem;">${m}</span>
+                    <span class="badge" style="background:${badgeColor}15; color:${badgeColor}; border:1px solid ${badgeColor}30; font-size:0.6rem; padding:2px 6px; border-radius:4px; margin-top:6px; text-transform:uppercase;">
+                        ${badgeText}
+                    </span>
+                    ${actionBtn}
+                </div>
+            `;
+        });
+
+        payCard.innerHTML = `
+            <h3 style="margin-top:0; margin-bottom:6px; font-weight:700; font-size:1.2rem; color:#fff; letter-spacing:-0.02em;">Mensalidades de ${year}</h3>
+            <label class="billing-year">Ano <select>${years}</select></label>
+            <p class="billing-message" role="status"></p>
+            <p style="color:var(--text-muted); font-size:0.85rem; margin-bottom:20px;">Acompanhe o status e envie comprovantes para a administração.</p>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); gap:10px;">
+                ${gridHtml}
+            </div>
+        `;
+        paymentContainer.appendChild(payCard);
+
+        const select = payCard.querySelector('select');
+        select.addEventListener('change', async () => {
+            const requestedYear = Number(select.value);
+            const message = payCard.querySelector('.billing-message');
+            const grid = payCard.lastElementChild;
+            grid.hidden = true;
+            message.textContent = 'Carregando mensalidades…';
+            try {
+                const response = await apiFetch('getUserData', { params: { email: data.user.email, ano: requestedYear } });
+                if (!payCard.isConnected || requestedYear !== Number(select.value)) return;
+                if (response.status !== 'success' || response.data?.billing?.year !== requestedYear) throw new Error();
+                renderStudentPayments(response.data);
+            } catch {
+                if (!payCard.isConnected || requestedYear !== Number(select.value)) return;
+                select.value = year;
+                grid.hidden = false;
+                message.textContent = 'Não foi possível consultar esse ano. Tente novamente.';
+            }
+        });
+
+        // Bind upload triggers
+        payCard.querySelectorAll('.btn-upload-receipt-trigger').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const m = e.currentTarget.getAttribute('data-month');
+                window.currentUploadMonth = m;
+                window.currentUploadYear = year;
+                document.getElementById('upload-receipt-month').innerText = m + ' de ' + year;
+                const feedback = document.getElementById('upload-receipt-feedback');
+                if (feedback) feedback.innerHTML = '';
+                const fileInput = document.getElementById('receipt-file-input');
+                if (fileInput) fileInput.value = '';
+                const obsInput = document.getElementById('receipt-obs-input');
+                if (obsInput) obsInput.value = '';
+                openModalById('upload-receipt-modal');
+            });
+        });
+    }
+
+}

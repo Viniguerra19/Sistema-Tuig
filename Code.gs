@@ -620,11 +620,11 @@ function doGet(e) {
       case 'login':
         return handleLogin(e.parameter.email);
       case 'getUserData':
-        return handleGetUserData(e.parameter.email, e.parameter.fresh === '1');
+        return handleGetUserData(e.parameter.email, e.parameter.fresh === '1', e.parameter.ano);
       case 'getAdminData':
          return handleGetAdminData(e.parameter.email);
       case 'getDashboardStats':
-         return handleGetDashboardStats();
+         return handleGetDashboardStats(e.parameter.ano);
       case 'getBulkPresenceList':
          return handleGetBulkPresenceList(e.parameter.date, e.parameter.turma);
       case 'getBulkPresenceListByMedium':
@@ -632,7 +632,7 @@ function doGet(e) {
       case 'getRitualsReport':
          return handleGetRitualsReport(e.parameter.email);
       case 'getFinancialReport':
-         return handleGetFinancialReport(e.parameter.email);
+         return handleGetFinancialReport(e.parameter.email, e.parameter.ano);
       case 'getBooksData':
          return handleGetBooksData(e.parameter.email);
       case 'getCoursesData':
@@ -778,9 +778,9 @@ function handleLogin(email) {
    });
 }
 
-function handleGetUserData(email, freshRituals) {
+function handleGetUserData(email, freshRituals, paymentYear) {
    if (!email) return createJsonResponse({ status: "error", message: "Email não fornecido." });
-   const data = getUserData(email, freshRituals);
+   const data = getUserData(email, freshRituals, paymentYear);
    if (!data) return createJsonResponse({ status: "error", message: "Usuário não encontrado." });
    
    return createJsonResponse({ status: "success", data: data });
@@ -792,8 +792,8 @@ function handleGetAdminData(email) {
    return createJsonResponse({ status: "success", data: data });
 }
 
-function handleGetDashboardStats() {
-   const data = getDashboardStats();
+function handleGetDashboardStats(year) {
+   const data = getDashboardStats(year);
    return createJsonResponse({ status: "success", data: data });
 }
 
@@ -1243,7 +1243,7 @@ function saveAssentamento(data) {
   });
 }
 
-function getUserData(email, freshRituals) {
+function getUserData(email, freshRituals, paymentYear) {
   const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   const periods = memberPeriods(ss);
   const userSheet = ss.getSheetByName(NOME_ABA_USUARIOS);
@@ -1272,16 +1272,16 @@ function getUserData(email, freshRituals) {
   
   if (!user) return null;
   
+  const billing = billingPeriod(paymentYear);
   const mensalidadesSheet = ss.getSheetByName(NOME_ABA_MENSALIDADES);
   let userPayments = {};
   if (mensalidadesSheet) {
     const payData = mensalidadesSheet.getDataRange().getValues();
-    const currentYear = new Date().getFullYear();
     const searchEmail = email.toLowerCase().trim();
     for (let i = 1; i < payData.length; i++) {
       const pEmail = payData[i][1].toString().toLowerCase().trim();
       const pYear = parseInt(payData[i][4]);
-      if (pEmail === searchEmail && pYear === currentYear) {
+      if (pEmail === searchEmail && pYear === billing.year) {
         const pMonth = payData[i][3].toString();
         userPayments[pMonth] = {
           status: payData[i][7], // "Pendente", "Aprovado", "Rejeitado", "Pago"
@@ -1566,6 +1566,7 @@ function getUserData(email, freshRituals) {
     presenceToday: presenceToday,
     canMarkPresence: canMarkPresence,
     blockReason: blockReason,
+    billing: billing,
     payments: userPayments
   };
 }
@@ -1722,7 +1723,8 @@ function calculateDistance(lat1, lon1, lat2, lon2) {
   return R * c;
 }
 
-function getDashboardStats() {
+function getDashboardStats(year) {
+  const selectedYear = Number(year) || new Date().getFullYear();
   const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   const periods = memberPeriods(ss);
   
@@ -1768,7 +1770,7 @@ function getDashboardStats() {
       if (isNaN(evtDate.getTime())) continue;
       const evtTime = new Date(evtDate.getFullYear(), evtDate.getMonth(), evtDate.getDate()).getTime();
       
-      if (evtTime <= hojeTime) {
+      if (evtDate.getFullYear() === selectedYear && evtTime <= hojeTime) {
         let evtTurma = fuNorm(agendaData[i][2]); // Coluna C
         let dateString = evtDate.toLocaleDateString("pt-BR");
         
@@ -2070,6 +2072,14 @@ function findPaymentRowIndex(sheet, email, mes, ano) {
   return -1;
 }
 
+function billingPeriod(requestedYear) {
+  const today = new Date();
+  const currentYear = today.getFullYear();
+  const currentMonth = today.getMonth();
+  const year = Number(requestedYear) || currentYear;
+  return { year, currentYear, currentMonth };
+}
+
 function handleUploadReceipt(data) {
   const { email, nome, mes, ano, fileBase64, fileName, mimeType, obs } = data;
   
@@ -2077,6 +2087,14 @@ function handleUploadReceipt(data) {
     return createJsonResponse({ status: "error", message: "Dados incompletos para envio do comprovante." });
   }
   
+  const billing = billingPeriod(ano);
+  const months = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+  const isEarlyJanuary = billing.currentYear === 2026 && billing.currentMonth === 11 && billing.year === 2027 && mes === 'Janeiro';
+  if (!months.includes(mes) || !Number.isInteger(billing.year) || Number(ano) !== billing.year || billing.year < 1 ||
+      (billing.year > billing.currentYear && !isEarlyJanuary)) {
+    return createJsonResponse({ status: 'error', message: 'O envio ainda não está disponível para este mês e ano.' });
+  }
+
   try {
     let base64Part = fileBase64;
     if (fileBase64.indexOf("base64,") !== -1) {
@@ -2248,7 +2266,7 @@ function handleSetPaymentStatusManual(data) {
   }
 }
 
-function handleGetFinancialReport(adminEmail) {
+function handleGetFinancialReport(adminEmail, paymentYear) {
   if (!adminEmail) {
     return createJsonResponse({ status: "error", message: "Email do administrador não fornecido." }, 400);
   }
@@ -2265,7 +2283,7 @@ function handleGetFinancialReport(adminEmail) {
     const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
     const sheet = getMensalidadesSheet(ss);
     const payData = sheet.getDataRange().getValues();
-    const currentYear = new Date().getFullYear();
+    const billing = billingPeriod(paymentYear);
     const periods = memberPeriods(ss);
     
     const paymentsMap = {};
@@ -2274,7 +2292,7 @@ function handleGetFinancialReport(adminEmail) {
     for (let i = 1; i < payData.length; i++) {
       const pEmail = payData[i][1].toString().toLowerCase().trim();
       const pYear = parseInt(payData[i][4]);
-      if (pYear === currentYear && visibleEmails.has(pEmail)) {
+      if (pYear === billing.year && visibleEmails.has(pEmail)) {
         const pMonth = payData[i][3].toString();
         const pStatus = payData[i][7];
         const pLink = payData[i][5];
@@ -2311,7 +2329,7 @@ function handleGetFinancialReport(adminEmail) {
         email: u.email,
         nome: u.nome,
         turma: u.turma,
-        pausedMonths: Array.from({length:12}, (_, i) => memberExcluded(periods, emailLower, new Date(currentYear, i, 1), true)),
+        pausedMonths: Array.from({length:12}, (_, i) => memberExcluded(periods, emailLower, new Date(billing.year, i, 1), true)),
         payments: paymentsMap[emailLower] || {}
       };
     });
@@ -2319,6 +2337,7 @@ function handleGetFinancialReport(adminEmail) {
     return createJsonResponse({
       status: "success",
       data: {
+        billing: billing,
         users: reportUsers,
         pending: pendingList
       }

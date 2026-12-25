@@ -385,3 +385,7 @@ button:disabled { cursor: not-allowed; }
   #section-reports > div:first-child > div, #section-finance .contact-shortcut { width: 100%; }
   #section-reports > div:first-child button { flex: 1; padding-inline: 8px !important; }
 }
+.billing-year { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; font-weight: 600; }
+.billing-year select { background: #111c30; color: white; border: 1px solid #405476; border-radius: 10px; padding: 8px 12px; }
+.billing-message:empty { display: none; }
+#payment-card-container [hidden] { display: none !important; }

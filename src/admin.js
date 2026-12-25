@@ -1,3 +1,4 @@
+import { billingYearOptions } from './billing.js';
 import { searchBookCatalog, loadBookCandidate } from './library-search.js';
 import { escapeBookText, bookCoverMarkup, bindBookCovers, bookSynopsisMarkup, normalizeSynopsis, normalizeCoverUrl } from './library.js';
 import { getBadgeClass, openModalById, closeModalById, renderGenericHistory, normalizeText, apiFetch } from './utils.js';
@@ -114,6 +115,7 @@ export async function renderAdminDashboard(email) {
 
         <!-- Seção Financeiro (Mensalidades) -->
         <section id="section-finance" class="hidden">
+            <label class="billing-year">Ano <select id="finance-year">${billingYearOptions(new Date().getFullYear())}</select></label>
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 15px;">
                 <h2 style="margin: 0; font-size: 1.6rem; font-weight: 800; letter-spacing: -0.03em;">Controle Financeiro</h2>
             </div>
@@ -131,7 +133,7 @@ export async function renderAdminDashboard(email) {
             <!-- Relatório Geral de Mensalidades (Matriz) -->
             <div class="card animate-fade-in" style="background: rgba(255,255,255,0.02); padding: 24px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.1);">
                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; margin-bottom: 20px;">
-                    <h3 style="margin:0; font-weight:700; font-size:1.15rem; color:#fff;">Mensalidades de ${new Date().getFullYear()}</h3>
+                    <h3 style="margin:0; font-weight:700; font-size:1.15rem; color:#fff;">Mensalidades de <span id="finance-heading-year">${new Date().getFullYear()}</span></h3>
                     <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: center;">
                         <input type="text" id="finance-search-input" aria-label="Buscar por nome ou e-mail" placeholder="Nome ou e-mail" style="padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); color: #fff; margin-bottom: 0; width: 200px; font-size: 0.9rem;">
                         <select id="finance-turma-filter" aria-label="Turma" style="padding: 8px 12px; background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 8px; font-size: 0.9rem; outline: none;">
@@ -278,7 +280,7 @@ export async function renderAdminDashboard(email) {
                 </button>
             </div>
 
-            <div class="panel-tools"><button type="button" id="refresh-dashboard">Atualizar dados</button><span id="dashboard-status" role="status"></span></div>
+            <div class="panel-tools"><label class="billing-year">Ano <select id="attendance-year">${billingYearOptions(new Date().getFullYear())}</select></label><button type="button" id="refresh-dashboard">Atualizar dados</button><span id="dashboard-status" role="status"></span></div>
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 24px; margin-bottom: 40px;">
                 <div class="stat-card animate-fade-in" style="background: var(--glass-bg); padding: 32px; border-radius: 24px; border: 1px solid var(--glass-border); text-align: left; box-shadow: var(--premium-shadow); position: relative; overflow: hidden;">
                     <div style="position: absolute; top:0; left:0; width:4px; height:100%; background: var(--accent);"></div>
@@ -478,6 +480,7 @@ export async function renderAdminDashboard(email) {
     document.getElementById('current-section').textContent = menu.querySelector('.active').textContent;
     menu.querySelector('.active')?.setAttribute('aria-current', 'page');
 
+    document.getElementById('attendance-year').addEventListener('change', carregarDashboard);
     document.getElementById('refresh-dashboard').addEventListener('click', carregarDashboard);
 
     // Initialize globals
@@ -834,6 +837,7 @@ export async function renderAdminDashboard(email) {
     document.getElementById('fv-btn-manual-unpay').addEventListener('click', () => submeterAjusteManual("Em Aberto"));
 
     document.getElementById('finance-search-input').addEventListener('input', renderizarFinanceiro);
+    document.getElementById('finance-year').addEventListener('change', carregarFinanceiro);
     document.getElementById('finance-turma-filter').addEventListener('change', renderizarFinanceiro);
 
     if (hasReportAccess) {
@@ -874,7 +878,7 @@ export async function renderAdminDashboard(email) {
                 const mes = cell.getAttribute('data-month');
                 const link = cell.getAttribute('data-link');
                 const obs = decodeURIComponent(cell.getAttribute('data-obs'));
-                abrirModalVerificacao(email, nome, mes, link, obs);
+                abrirModalVerificacao(email, nome, mes, link, obs, Number(window.financeData.billing.year));
             }
         });
     }
@@ -889,7 +893,7 @@ export async function renderAdminDashboard(email) {
                 const mes = btn.getAttribute('data-month');
                 const link = btn.getAttribute('data-link');
                 const obs = decodeURIComponent(btn.getAttribute('data-obs'));
-                abrirModalVerificacao(email, nome, mes, link, obs);
+                abrirModalVerificacao(email, nome, mes, link, obs, Number(window.financeData.billing.year));
             }
         });
     }
@@ -1333,20 +1337,25 @@ async function carregarDashboard() {
     const btnEx = document.getElementById('btn-export-pdf');
     const refresh = document.getElementById('refresh-dashboard');
     const status = document.getElementById('dashboard-status');
+    const yearSelect = document.getElementById('attendance-year');
     if (refresh.disabled) return;
+    yearSelect.disabled = true;
     refresh.disabled = true;
     btnEx.disabled = true;
     status.textContent = 'Consultando presenças…';
     try {
-        const json = await apiFetch('getDashboardStats');
+        const json = await apiFetch('getDashboardStats', { params: { ano: yearSelect.value } });
         if (json.status !== 'success') throw new Error();
         renderizarDashboard(json.data);
+        yearSelect.dataset.loadedYear = yearSelect.value;
         window.dashboardCarregado = true;
         status.textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'});
     } catch {
+        if (yearSelect.dataset.loadedYear) yearSelect.value = yearSelect.dataset.loadedYear;
         status.textContent = 'Falha na consulta. Toque em Atualizar dados para tentar novamente.';
     } finally {
         refresh.disabled = false;
+        yearSelect.disabled = false;
         btnEx.disabled = !window.dashboardCarregado;
     }
 }
@@ -1526,7 +1535,7 @@ function exportDashboardPDF() {
 
     var opt = {
         margin: 10,
-        filename: 'Relatorio_Frequencias_TUIG.pdf',
+        filename: 'Relatorio_Frequencias_TUIG_' + document.getElementById('attendance-year').value + '.pdf',
         image: { type: 'jpeg', quality: 0.98 },
         html2canvas: { scale: 2, useCORS: true, logging: false },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
@@ -2241,6 +2250,11 @@ async function carregarFinanceiro() {
     const pendingContainer = document.getElementById('finance-pending-container');
     const tableBody = document.getElementById('finance-table-body');
     
+    const yearSelect = document.getElementById('finance-year');
+    const year = Number(yearSelect.value);
+    const request = Symbol();
+    yearSelect.billingRequest = request;
+    document.getElementById('finance-heading-year').textContent = year;
     window.financeData = null;
     document.getElementById('finance-count').textContent = '';
     document.getElementById('pending-count').textContent = '';
@@ -2248,16 +2262,23 @@ async function carregarFinanceiro() {
     if (tableBody) tableBody.innerHTML = '<tr><td colspan="13" style="text-align:center;"><div class="loader active"></div></td></tr>';
     
     try {
-        const json = await apiFetch('getFinancialReport', { params: { email: window.currentUserEmail } });
+        const json = await apiFetch('getFinancialReport', { params: { email: window.currentUserEmail, ano: year } });
+        if (request !== yearSelect.billingRequest) return;
         
         if (json.status === "success") {
-            window.financeData = json.data;
+            const now = new Date();
+            const billing = json.data.billing || { year: now.getFullYear(), currentYear: now.getFullYear(), currentMonth: now.getMonth() };
+            if (billing.year !== year) {
+                showFinanceError('Não foi possível consultar o ano selecionado.');
+                return;
+            }
+            window.financeData = { ...json.data, billing };
             renderizarFinanceiro();
         } else {
             showFinanceError(json.message);
         }
     } catch (err) {
-        showFinanceError("Erro ao conectar com o servidor.");
+        if (request === yearSelect.billingRequest) showFinanceError("Erro ao conectar com o servidor.");
     }
 }
 
@@ -2282,7 +2303,7 @@ function renderizarFinanceiro() {
                     <div style="flex: 1; min-width: 200px;">
                         <div style="font-weight: 700; color: #fff; font-size: 1rem;">${p.nome}</div>
                         <div style="font-size: 0.75rem; color: var(--text-muted); font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; margin-top: 4px;">
-                            <strong style="color: var(--accent)">${p.mes}</strong><br>${p.email}
+                            <strong style="color: var(--accent)">${p.mes} de ${p.ano || window.financeData.billing.year}</strong><br>${p.email}
                         </div>
                         ${p.obsAluno ? `
                         <div style="margin-top: 8px; font-size: 0.8rem; color: #cbd5e1; background: rgba(0,0,0,0.15); padding: 8px 12px; border-radius: 6px; border-left: 3px solid var(--primary); max-width: 100%;">
@@ -2305,6 +2326,7 @@ function renderizarFinanceiro() {
     
     // 2. Renderizar Tabela de Mensalidades (Matrix)
     const users = window.financeData.users || [];
+    const { year, currentYear, currentMonth } = window.financeData.billing;
     const meses = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
     
     const filteredUsers = users.filter(u => {
@@ -2336,7 +2358,7 @@ function renderizarFinanceiro() {
         
         meses.forEach((m, monthIndex) => {
             const payInfo = u.payments ? u.payments[m] : null;
-            const closedMonth = monthIndex < new Date().getMonth();
+            const closedMonth = year < currentYear || (year === currentYear && monthIndex < currentMonth);
             let symbol = closedMonth ? "—" : "·";
             let color = closedMonth ? "#fbbf24" : "#94a3b8";
             let link = "";
@@ -2370,14 +2392,15 @@ function renderizarFinanceiro() {
     tableBody.innerHTML = rowsHtml;
 }
 
-function abrirModalVerificacao(email, nome, mes, link, obs) {
+function abrirModalVerificacao(email, nome, mes, link, obs, year) {
     window.currentFVEmail = email;
     window.currentFVName = nome;
     window.currentFVMonth = mes;
+    window.currentFVYear = year;
     
     document.getElementById('fv-student-name').innerText = nome;
     document.getElementById('fv-student-email').innerText = email;
-    document.getElementById('fv-month-ref').innerText = mes;
+    document.getElementById('fv-month-ref').innerText = mes + ' de ' + year;
     
     const linkContainer = document.getElementById('fv-receipt-link-container');
     const linkEl = document.getElementById('fv-receipt-link');
@@ -2425,7 +2448,7 @@ async function submeterValidacao(status) {
                 adminEmail: window.currentUserEmail,
                 studentEmail: window.currentFVEmail,
                 mes: window.currentFVMonth,
-                ano: new Date().getFullYear(),
+                ano: window.currentFVYear,
                 status: status,
                 obs: obs
             }
@@ -2463,7 +2486,7 @@ async function submeterAjusteManual(status) {
                 studentEmail: window.currentFVEmail,
                 nome: window.currentFVName,
                 mes: window.currentFVMonth,
-                ano: new Date().getFullYear(),
+                ano: window.currentFVYear,
                 status: status
             }
         });
