@@ -2,7 +2,8 @@ import { API_URL } from './config.js';
 import { renderAdminDashboard } from './admin.js';
 import { renderStudentDashboard } from './student.js';
 
-import './style.css'; // Importa estilos via Vite
+import './style.css';
+import './portal.css'; // Importa estilos via Vite
 
 // Inicialização do Web App
 
@@ -23,34 +24,24 @@ async function initApp() {
 function renderLogin() {
   const app = document.getElementById('app');
   app.innerHTML = `
-        <header style="margin-bottom: 48px; text-align: center;">
-            <h1 style="font-size: 2.8rem; font-weight: 800; letter-spacing: -0.04em; background: linear-gradient(135deg, #ffffff 0%, #cbd5e1 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.1));">Sistema TUIG</h1>
-            <p style="color: var(--text-muted); font-size: 1.1rem; margin-top: 12px; font-weight: 400;">Seja bem-vindo. Digite seu e-mail para acessar.</p>
-        </header>
+    <form id="login-form">
+      <img class="portal-logo" src="./logo.png" alt="TUIG">
+      <h1>Sistema TUIG</h1>
+      <p>Terreiro de Umbanda Irmãos de Gandra</p>
+      <label for="email-input">E-mail cadastrado</label>
+      <input type="email" id="email-input" autocomplete="email" required placeholder="voce@exemplo.com">
+      <div id="login-button-container">
+        <button id="btn-login" type="submit">Entrar <span aria-hidden="true">→</span></button>
+      </div>
+      <div class="loader" id="loader" role="status" aria-label="Entrando"></div>
+      <div id="error-msg" role="alert"></div>
+    </form>
+  `;
 
-        <div id="login-form" style="background: var(--glass-bg); padding: 32px; border-radius: 24px; border: 1px solid var(--glass-border); box-shadow: var(--premium-shadow); position: relative; overflow: hidden;">
-            <div style="position: absolute; top:0; left:0; right:0; height:4px; background: linear-gradient(90deg, var(--primary), var(--accent));"></div>
-            
-            <input type="email" id="email-input" placeholder="seuemail@exemplo.com" style="width: 100%; border-radius: 14px; padding: 18px 20px; font-size: 1.05rem; background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); color: #fff; outline: none; transition: all 0.3s;" onfocus="this.style.borderColor='var(--primary)'; this.style.boxShadow='0 0 0 3px rgba(99, 102, 241, 0.2)';" onblur="this.style.borderColor='rgba(255,255,255,0.1)'; this.style.boxShadow='none';">
-
-            <div id="login-button-container" style="margin-top: 24px;">
-                <button id="btn-login" style="width: 100%; padding: 16px; font-size: 1.1rem; border-radius: 14px; display: flex; justify-content: center; align-items: center; gap: 10px; box-shadow: var(--glow-shadow);">Entrar no Sistema</button>
-            </div>
-
-            <div class="loader" id="loader"></div>
-            <div id="error-msg" style="color: #f87171; margin-top: 20px; text-align: center; font-size: 0.95rem; font-weight: 500;"></div>
-        </div>
-    `;
-
-  document.getElementById('btn-login').addEventListener('click', () => {
-    const email = document.getElementById('email-input').value.trim();
-    login(email);
-  });
-
-  document.getElementById('email-input').addEventListener('keyup', (e) => {
-    if (e.key === 'Enter') {
-      const email = document.getElementById('email-input').value.trim();
-      login(email);
+  app.querySelector('form').addEventListener('submit', event => {
+    event.preventDefault();
+    if (!document.getElementById('loader').classList.contains('active')) {
+      login(document.getElementById('email-input').value.trim());
     }
   });
 }

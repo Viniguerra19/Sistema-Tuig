@@ -92,9 +92,9 @@ export function renderFollowupCenter(root, email) {
             q('[data-period]').textContent = `Presenças: ${dateLabel(filters.from)} a ${dateLabel(filters.to)}` + (data.isMaster ? ` · Mensalidades: ${monthLabel(filters.monthFrom)} a ${monthLabel(filters.month)}` : '');
             const grouped = groupCases(data.cases);
             q('[data-summary]').innerHTML = [
-                ...(data.isMaster ? [[grouped.filter(c => c.topic === 'mensalidade').length, 'pessoas com mensalidade a conferir']] : []),
-                [grouped.filter(c => c.topic === 'presenca').length, 'pessoas com presença a conferir']
-            ].map(([n, title]) => `<div><strong>${n}</strong><span>${title}</span></div>`).join('');
+                ...(data.isMaster ? [[grouped.filter(c => c.topic === 'mensalidade').length, 'com mensalidade a conferir']] : []),
+                [grouped.filter(c => c.topic === 'presenca').length, 'com presença a conferir']
+            ].map(([n, title]) => `<div><strong>${n}</strong><span>${n === 1 ? 'pessoa' : 'pessoas'} ${title}</span></div>`).join('');
             list();
             q('[data-feedback]').textContent = '';
         } catch (error) {

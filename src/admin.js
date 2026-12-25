@@ -31,7 +31,7 @@ export async function renderAdminDashboard(email) {
             </button>
         </header>
 
-        <nav class="tab-container" style="display: flex; gap: 8px; padding: 6px; background: rgba(0,0,0,0.2); border-radius: 18px; margin-bottom: 40px; border: 1px solid rgba(255,255,255,0.05); flex-wrap: wrap; justify-content: center;">
+        <nav class="tab-container portal-menu" aria-label="Administração">
             ${isMaster ? `<button id="btn-tab-dashboard" class="tab-button" data-tab="dashboard" style="flex: 1 1 auto; padding: 12px 16px; border-radius: 12px; font-size: 0.9rem; font-weight: 600; letter-spacing: -0.01em;">Painel Gerencial</button>` : ''}
             ${hasFullAdminAccess ? `<button id="btn-tab-admin" class="tab-button active" data-tab="admin" style="flex: 1 1 auto; padding: 12px 16px; border-radius: 12px; font-size: 0.9rem; font-weight: 600; letter-spacing: -0.01em;">Gestão de Alunos</button>` : ''}
             ${isMaster ? `<button id="btn-tab-finance" class="tab-button" data-tab="finance" style="flex: 1 1 auto; padding: 12px 16px; border-radius: 12px; font-size: 0.9rem; font-weight: 600; letter-spacing: -0.01em;">Financeiro</button>` : ''}
@@ -40,6 +40,7 @@ export async function renderAdminDashboard(email) {
             <button id="btn-tab-student" class="tab-button" data-tab="student" style="flex: 1 1 auto; padding: 12px 16px; border-radius: 12px; font-size: 0.9rem; font-weight: 600; letter-spacing: -0.01em;">Minha Ficha</button>
         </nav>
 
+        <div class="section-bar"><strong id="current-section"></strong><button id="back-menu" type="button">↑ Menu</button></div>
         <!-- Seção Administrativa -->
         <section id="section-followup" class="hidden"></section>
         <section id="section-admin" class="${!hasFullAdminAccess ? 'hidden' : ''}">
@@ -67,17 +68,19 @@ export async function renderAdminDashboard(email) {
             <div class="card animate-fade-in" style="background: rgba(255,255,255,0.02); padding: 20px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.1);">
                 <div style="display: flex; flex-direction: column; gap: 15px; margin-bottom: 20px;">
                     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px;">
-                        <h3 style="margin:0;">Médiuns Cadastrados</h3>
+                        <h3 style="margin:0;">Médiuns cadastrados <small id="student-count" role="status"></small></h3>
                         <div style="position: relative; flex: 1; min-width: 200px;">
                             <span style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%);">🔍</span>
-                            <input type="text" id="search-input" placeholder="Buscar por nome..." style="padding: 10px 10px 10px 35px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); color: #fff; width: 100%; margin-bottom: 0; box-sizing: border-box;">
+                            <input type="text" id="search-input" aria-label="Buscar por nome, e-mail ou curso" placeholder="Nome, e-mail ou curso" style="padding: 10px 10px 10px 35px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); color: #fff; width: 100%; margin-bottom: 0; box-sizing: border-box;">
                         </div>
                     </div>
-                    <div style="display: flex; gap: 10px; flex-wrap: wrap; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 15px;">
-                        <button class="turma-filter-btn" data-turma="sexta" style="padding: 8px 16px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: white; cursor: pointer; font-weight: 600;">Sexta</button>
-                        <button class="turma-filter-btn" data-turma="sabado" style="padding: 8px 16px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: transparent; color: var(--text-muted); cursor: pointer; font-weight: 600;">Sábado</button>
-                        <button class="turma-filter-btn" data-turma="domingo" style="padding: 8px 16px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); background: transparent; color: var(--text-muted); cursor: pointer; font-weight: 600;">Domingo</button>
+                    <div class="class-picker" role="group" aria-label="Turma">
+                        <button class="turma-filter-btn" data-turma="" aria-pressed="true">Todas</button>
+                        <button class="turma-filter-btn" data-turma="sexta">Sexta</button>
+                        <button class="turma-filter-btn" data-turma="sabado">Sábado</button>
+                        <button class="turma-filter-btn" data-turma="domingo">Domingo</button>
                     </div>
+
                 </div>
 
                 <div class="table-container" style="overflow-x: auto;">
@@ -115,10 +118,10 @@ export async function renderAdminDashboard(email) {
                 <h2 style="margin: 0; font-size: 1.6rem; font-weight: 800; letter-spacing: -0.03em;">Controle Financeiro</h2>
             </div>
 
-            <!-- Fila de Comprovantes Pendentes -->
+            <!-- Fila de comprovantes -->
             <div class="card animate-fade-in" style="background: rgba(255,255,255,0.02); padding: 24px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.1); margin-bottom: 30px;">
                 <h3 style="margin-top: 0; margin-bottom: 15px; font-weight: 700; font-size: 1.15rem; color: #fff; display: flex; align-items: center; gap: 8px;">
-                    <span>⏳</span> Comprovantes Pendentes
+                    <span>⏳</span> Comprovantes pendentes <small id="pending-count"></small>
                 </h3>
                 <div id="finance-pending-container" style="display: flex; flex-direction: column; gap: 12px;">
                     <span style="color: var(--text-muted); font-size: 0.9rem;">Carregando pendências...</span>
@@ -128,10 +131,10 @@ export async function renderAdminDashboard(email) {
             <!-- Relatório Geral de Mensalidades (Matriz) -->
             <div class="card animate-fade-in" style="background: rgba(255,255,255,0.02); padding: 24px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.1);">
                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; margin-bottom: 20px;">
-                    <h3 style="margin:0; font-weight:700; font-size:1.15rem; color:#fff;">Status de Mensalidades (Ano Corrente)</h3>
+                    <h3 style="margin:0; font-weight:700; font-size:1.15rem; color:#fff;">Mensalidades de ${new Date().getFullYear()}</h3>
                     <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: center;">
-                        <input type="text" id="finance-search-input" placeholder="Buscar aluno..." style="padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); color: #fff; margin-bottom: 0; width: 200px; font-size: 0.9rem;">
-                        <select id="finance-turma-filter" style="padding: 8px 12px; background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 8px; font-size: 0.9rem; outline: none;">
+                        <input type="text" id="finance-search-input" aria-label="Buscar por nome ou e-mail" placeholder="Nome ou e-mail" style="padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); color: #fff; margin-bottom: 0; width: 200px; font-size: 0.9rem;">
+                        <select id="finance-turma-filter" aria-label="Turma" style="padding: 8px 12px; background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 8px; font-size: 0.9rem; outline: none;">
                             <option value="all">Todas as Turmas</option>
                             <option value="sexta">Sexta</option>
                             <option value="sabado">Sábado</option>
@@ -141,6 +144,9 @@ export async function renderAdminDashboard(email) {
                 </div>
 
                 <div class="table-container" style="overflow-x: auto; max-width: 100%;">
+                    <p id="finance-count" role="status"></p>
+                    <p class="month-key">✅ Pago · ⏳ Em análise · ⏸ Afastamento<br>— Conferir · Mês atual ou futuro (·)</p>
+                    <p class="month-help">Selecione o mês para consultar ou validar o pagamento.</p>
                     <table class="admin-table" style="font-size: 0.85rem; width: 100%; border-spacing: 0 4px;">
                         <thead>
                             <tr>
@@ -185,12 +191,12 @@ export async function renderAdminDashboard(email) {
             <!-- Card de Filtros -->
             <div class="card animate-fade-in" style="background: var(--glass-bg); padding: 24px; border-radius: 20px; border: 1px solid var(--glass-border); margin-bottom: 30px;">
                 <h3 style="margin-top: 0; margin-bottom: 20px; font-weight: 700; font-size: 1.1rem; color: #fff; display: flex; align-items: center; gap: 8px;">
-                    <span>🔍</span> Configurar Filtros
+                    <span>🔍</span> Filtrar médiuns
                 </h3>
 
                 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px; margin-bottom: 20px;">
                     <div>
-                        <label style="display: block; margin-bottom: 8px; font-size: 0.85rem; color: var(--text-muted); font-weight: 500;">Ritual de Referência</label>
+                        <label for="report-selected-ritual" style="display: block; margin-bottom: 8px; font-size: 0.85rem; color: var(--text-muted); font-weight: 500;">Ritual de Referência</label>
                         <select id="report-selected-ritual" style="width: 100%; padding: 12px; background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 10px; outline: none; font-size: 0.95rem;">
                             <!-- Dinamicamente preenchido -->
                             <option value="">Carregando rituais...</option>
@@ -198,12 +204,12 @@ export async function renderAdminDashboard(email) {
                     </div>
 
                     <div>
-                        <label style="display: block; margin-bottom: 8px; font-size: 0.85rem; color: var(--text-muted); font-weight: 500;">Condição de Filtro</label>
+                        <label for="report-filter-condition" style="display: block; margin-bottom: 8px; font-size: 0.85rem; color: var(--text-muted); font-weight: 500;">Quem mostrar</label>
                         <select id="report-filter-condition" style="width: 100%; padding: 12px; background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 10px; outline: none; font-size: 0.95rem;">
-                            <option value="only">Possui apenas o ritual selecionado e nenhum outro</option>
-                            <option value="has">Possui o ritual selecionado (mesmo que possua outros)</option>
-                            <option value="not_has">Não possui o ritual selecionado</option>
-                            <option value="custom">Filtro Personalizado (Múltiplos Rituais)</option>
+                            <option value="only">Fez só este ritual</option>
+                            <option value="has">Fez este ritual</option>
+                            <option value="not_has">Não fez este ritual</option>
+                            <option value="custom">Combinar rituais</option>
                         </select>
                     </div>
                 </div>
@@ -213,13 +219,13 @@ export async function renderAdminDashboard(email) {
                     <h4 style="margin-bottom: 15px; font-size: 0.95rem; font-weight: 600; color: var(--accent);">Filtro por Múltiplos Rituais</h4>
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
                         <div>
-                            <div style="font-size: 0.8rem; color: var(--success); font-weight: 700; text-transform: uppercase; margin-bottom: 10px;">Deve Possuir (AND)</div>
+                            <div style="font-size: 0.8rem; color: var(--success); font-weight: 700; text-transform: uppercase; margin-bottom: 10px;">Fez todos estes</div>
                             <div id="custom-filter-must-have" style="display: flex; flex-direction: column; gap: 8px; max-height: 200px; overflow-y: auto; padding: 10px; background: rgba(0,0,0,0.15); border-radius: 10px; border: 1px solid rgba(255,255,255,0.03);">
                                 <!-- Checkboxes dinâmicos -->
                             </div>
                         </div>
                         <div>
-                            <div style="font-size: 0.8rem; color: #ef4444; font-weight: 700; text-transform: uppercase; margin-bottom: 10px;">NÃO Deve Possuir (NOR)</div>
+                            <div style="font-size: 0.8rem; color: #ef4444; font-weight: 700; text-transform: uppercase; margin-bottom: 10px;">Não fez nenhum destes</div>
                             <div id="custom-filter-must-not-have" style="display: flex; flex-direction: column; gap: 8px; max-height: 200px; overflow-y: auto; padding: 10px; background: rgba(0,0,0,0.15); border-radius: 10px; border: 1px solid rgba(255,255,255,0.03);">
                                 <!-- Checkboxes dinâmicos -->
                             </div>
@@ -236,7 +242,7 @@ export async function renderAdminDashboard(email) {
                     </div>
                     <div style="position: relative; width: 280px; max-width: 100%;">
                         <span style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%);">🔍</span>
-                        <input type="text" id="report-search-input" placeholder="Buscar nos resultados..." style="padding: 10px 10px 10px 35px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); color: #fff; width: 100%; margin-bottom: 0; box-sizing: border-box; font-size: 0.9rem;">
+                        <input type="text" id="report-search-input" aria-label="Buscar nos resultados" placeholder="Buscar nos resultados…" style="padding: 10px 10px 10px 35px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); color: #fff; width: 100%; margin-bottom: 0; box-sizing: border-box; font-size: 0.9rem;">
                     </div>
                 </div>
 
@@ -268,11 +274,11 @@ export async function renderAdminDashboard(email) {
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 15px;">
                 <h2 style="margin: 0; font-size: 1.6rem; font-weight: 800; letter-spacing: -0.03em;">Resumo de Frequência</h2>
                 <button id="btn-export-pdf" style="background-color: var(--primary); color: white; border: 1px solid rgba(255,255,255,0.1); font-size: 0.8rem; font-weight: 600; padding: 10px 18px; border-radius: 12px; cursor: pointer; display: flex; align-items: center; gap: 8px; box-shadow: var(--glow-shadow);">
-                    <span>📄</span> Exportar Relatório PDF
+                    <span>📄</span> Exportar PDF
                 </button>
             </div>
 
-            <!-- KPIs -->
+            <div class="panel-tools"><button type="button" id="refresh-dashboard">Atualizar dados</button><span id="dashboard-status" role="status"></span></div>
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 24px; margin-bottom: 40px;">
                 <div class="stat-card animate-fade-in" style="background: var(--glass-bg); padding: 32px; border-radius: 24px; border: 1px solid var(--glass-border); text-align: left; box-shadow: var(--premium-shadow); position: relative; overflow: hidden;">
                     <div style="position: absolute; top:0; left:0; width:4px; height:100%; background: var(--accent);"></div>
@@ -310,7 +316,7 @@ export async function renderAdminDashboard(email) {
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 32px;">
                 <div class="chart-container-card animate-fade-in" style="background: var(--glass-bg); padding: 32px; border-radius: 24px; border: 1px solid var(--glass-border); box-shadow: var(--premium-shadow);">
                     <h3 style="margin-top: 0; font-weight: 700; font-size: 1.15rem; margin-bottom: 24px; color: var(--success); letter-spacing: -0.02em; display: flex; align-items: center; gap: 10px;">
-                        <span>🌟</span> Top 5 Assíduos
+                        <span>🌟</span> Maiores frequências
                     </h3>
                     <div id="ranking-assiduos" style="display: flex; flex-direction: column; gap: 14px;">
                         <span style="color: var(--text-muted); font-size: 0.9rem;">Processando rankings...</span>
@@ -319,7 +325,7 @@ export async function renderAdminDashboard(email) {
 
                 <div class="chart-container-card animate-fade-in" style="background: var(--glass-bg); padding: 32px; border-radius: 24px; border: 1px solid var(--glass-border); box-shadow: var(--premium-shadow);">
                     <h3 style="margin-top: 0; font-weight: 700; font-size: 1.15rem; margin-bottom: 24px; color: #f59e0b; letter-spacing: -0.02em; display: flex; align-items: center; gap: 10px;">
-                        <span>⚠️</span> Top 5 Ausentes
+                        <span>⚠️</span> Menores frequências
                     </h3>
                     <div id="ranking-ausentes" style="display: flex; flex-direction: column; gap: 14px;">
                         <span style="color: var(--text-muted); font-size: 0.9rem;">Processando rankings...</span>
@@ -328,7 +334,7 @@ export async function renderAdminDashboard(email) {
 
                 <div class="chart-container-card animate-fade-in" style="background: var(--glass-bg); padding: 32px; border-radius: 24px; border: 1px solid var(--glass-border); box-shadow: var(--premium-shadow);">
                     <h3 style="margin-top: 0; font-weight: 700; font-size: 1.15rem; margin-bottom: 24px; color: #ef4444; letter-spacing: -0.02em; display: flex; align-items: center; gap: 10px;">
-                        <span>🚨</span> Alerta: +3 Faltas
+                        <span>🚨</span> Mais de 3 faltas
                     </h3>
                     <div id="ranking-mais-faltas" style="display: flex; flex-direction: column; gap: 14px;">
                         <span style="color: var(--text-muted); font-size: 0.9rem;">Processando lista...</span>
@@ -352,7 +358,7 @@ export async function renderAdminDashboard(email) {
                 <!-- Fila de Pedidos Pendentes de Retirada -->
                 <div class="card animate-fade-in" style="background: var(--glass-bg); padding: 24px; border-radius: 20px; border: 1px solid var(--glass-border); margin-bottom: 30px;">
                     <h3 style="margin-top: 0; margin-bottom: 15px; font-weight: 700; font-size: 1.15rem; color: #fff; display: flex; align-items: center; gap: 8px;">
-                        <span>⏳</span> Retiradas Pendentes (Solicitações)
+                        <span>⏳</span> Retiradas pendentes
                     </h3>
                     <div id="lib-pending-loans-container" style="display: flex; flex-direction: column; gap: 12px;">
                         <span style="color: var(--text-muted); font-size: 0.9rem;">Carregando solicitações...</span>
@@ -362,8 +368,8 @@ export async function renderAdminDashboard(email) {
                 <!-- Tabela de Empréstimos Ativos / Atrasados -->
                 <div class="card animate-fade-in" style="background: var(--glass-bg); padding: 24px; border-radius: 20px; border: 1px solid var(--glass-border);">
                     <h3 style="margin-top: 0; margin-bottom: 15px; font-weight: 700; font-size: 1.15rem; color: #fff; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-                        <span>📖</span> Empréstimos Ativos & Atrasados
-                        <input type="text" id="lib-search-loans-input" placeholder="Buscar empréstimo..." style="padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); color: #fff; margin-bottom: 0; width: 220px; font-size: 0.85rem;">
+                        <span>Empréstimos ativos e atrasados</span>
+                        <input type="text" id="lib-search-loans-input" aria-label="Buscar empréstimo" placeholder="Buscar empréstimo…" style="padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); color: #fff; margin-bottom: 0; width: 220px; font-size: 0.85rem;">
                     </h3>
                     <div class="table-container" style="overflow-x: auto;">
                         <table class="admin-table" style="font-size: 0.85rem; width: 100%;">
@@ -393,8 +399,8 @@ export async function renderAdminDashboard(email) {
                 <div class="card animate-fade-in" style="background: var(--glass-bg); padding: 24px; border-radius: 20px; border: 1px solid var(--glass-border);">
                     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; margin-bottom: 20px;">
                         <h3 style="margin: 0; font-weight: 700; font-size: 1.15rem; color: #fff; display: flex; align-items: center; gap: 10px;">
-                            <span>📚</span> Acervo Cadastrado
-                            <input type="text" id="lib-search-books-input" placeholder="Buscar livro..." style="padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); color: #fff; margin-bottom: 0; width: 220px; font-size: 0.85rem;">
+                            <span>Acervo cadastrado</span>
+                            <input type="text" id="lib-search-books-input" aria-label="Buscar livro" placeholder="Buscar livro…" style="padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); color: #fff; margin-bottom: 0; width: 220px; font-size: 0.85rem;">
                         </h3>
                         <button id="btn-add-book" style="padding: 10px 18px; font-size: 0.85rem; border-radius: 10px;">
                             ➕ Adicionar Livro
@@ -445,12 +451,34 @@ export async function renderAdminDashboard(email) {
         document.querySelector('.tab-container').prepend(button);
         ['dashboard', 'finance'].forEach(section => {
             const shortcut = document.createElement('button');
-            shortcut.textContent = 'Preparar lembretes e consultar contatos';
-            shortcut.style.marginBottom = '20px';
+            shortcut.textContent = 'Contatos e lembretes';
+            shortcut.className = 'contact-shortcut';
             shortcut.addEventListener('click', () => switchTab('followup'));
-            document.getElementById(`section-${section}`)?.prepend(shortcut);
+            document.getElementById(`section-${section}`)?.querySelector('div').append(shortcut);
         });
     }
+
+    const menu = app.querySelector('.portal-menu');
+    document.getElementById('back-menu').addEventListener('click', () => {
+        menu.querySelector('.active').focus({ preventScroll: true });
+        window.scrollTo(0, 0);
+    });
+    const groups = [
+        ['Gestão', ['dashboard', 'admin', 'followup', 'membership', 'finance']],
+        ['Atividades', ['reports', 'library', 'reflections']],
+        ['Pessoal', ['student']]
+    ];
+    for (const [title, tabs] of groups) {
+        const buttons = tabs.map(tab => menu.querySelector('[data-tab="' + tab + '"]')).filter(Boolean);
+        if (!buttons.length) continue;
+        const heading = document.createElement('strong');
+        heading.textContent = title;
+        menu.append(heading, ...buttons);
+    }
+    document.getElementById('current-section').textContent = menu.querySelector('.active').textContent;
+    menu.querySelector('.active')?.setAttribute('aria-current', 'page');
+
+    document.getElementById('refresh-dashboard').addEventListener('click', carregarDashboard);
 
     // Initialize globals
     window.allUsers = [];
@@ -489,7 +517,7 @@ export async function renderAdminDashboard(email) {
                 <div class="modal-content">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:32px;">
                         <h2 id="modal-user-name" style="margin:0; font-size:1.5rem; font-weight:800; letter-spacing:-0.03em;">Detalhes do Médium</h2>
-                        <span id="close-user-details" class="close-modal" style="position:static; color:#fff; font-size:1.8rem; line-height:1;">&times;</span>
+                        <button type="button" id="close-user-details" class="close-modal" aria-label="Fechar">&times;</button>
                     </div>
                     <div id="modal-body">
                         <div id="modal-user-rituals">Carregando informações...</div>
@@ -505,7 +533,7 @@ export async function renderAdminDashboard(email) {
                 <div class="modal-content" style="max-width: 480px; width: 100%;">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:24px;">
                         <h2 style="margin:0; font-size:1.5rem; font-weight:800; letter-spacing:-0.03em;">Validar Pagamento</h2>
-                        <span id="close-finance-verification" class="close-modal" style="position:static; color:#fff; font-size:1.8rem; line-height:1;">&times;</span>
+                        <button type="button" id="close-finance-verification" class="close-modal" aria-label="Fechar">&times;</button>
                     </div>
 
                     <div style="background:rgba(255,255,255,0.02); padding:16px; border-radius:12px; margin-bottom:20px; font-size:0.9rem; line-height:1.4; border:1px solid rgba(255,255,255,0.05);">
@@ -551,7 +579,7 @@ export async function renderAdminDashboard(email) {
                 <div class="modal-content" style="max-width: 650px; width: 100%;">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
                         <h2 style="margin:0; font-size:1.5rem; font-weight:800; letter-spacing:-0.03em;">Chamada em Massa</h2>
-                        <span id="close-bulk-presence" class="close-modal" style="position:static; color:#fff; font-size:1.8rem; line-height:1; cursor:pointer;">&times;</span>
+                        <button type="button" id="close-bulk-presence" class="close-modal" aria-label="Fechar">&times;</button>
                     </div>
 
                     <!-- Seletor de Modo -->
@@ -629,7 +657,7 @@ export async function renderAdminDashboard(email) {
                 <div class="modal-content" style="max-width: 550px; width: 100%;">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:24px;">
                         <h2 id="book-modal-title" style="margin:0; font-size:1.5rem; font-weight:800; letter-spacing:-0.03em;">Cadastrar Livro</h2>
-                        <span id="close-book-editor" class="close-modal" style="position:static; color:#fff; font-size:1.8rem; line-height:1; cursor:pointer;">&times;</span>
+                        <button type="button" id="close-book-editor" class="close-modal" aria-label="Fechar">&times;</button>
                     </div>
 
                     <input type="hidden" id="book-form-id">
@@ -646,7 +674,7 @@ export async function renderAdminDashboard(email) {
 
                     <section class="book-catalog-search" aria-label="Buscar dados do livro">
                         <label for="book-search-isbn">ISBN da edição (opcional)</label>
-                        <input id="book-search-isbn" type="text" placeholder="ISBN de 10 ou 13 caracteres">
+                        <input id="book-search-isbn" type="text" placeholder="10 ou 13 caracteres">
                         <button type="button" id="btn-search-book">Buscar capa e sinopse</button>
                         <p>Pesquise pelo título e autor acima ou pelo ISBN. Confira a edição antes de usar os dados.</p>
                         <p id="book-search-status" role="status" aria-live="polite"></p>
@@ -777,20 +805,15 @@ export async function renderAdminDashboard(email) {
         btnSaveBulk.addEventListener('click', () => saveBulkPresenceList(email));
     }
 
-    document.getElementById('search-input').addEventListener('keyup', reRenderAdminTable);
+    document.getElementById('search-input').addEventListener('input', reRenderAdminTable);
 
-    window.activeTurmaFilter = 'sexta';
-    document.querySelectorAll('.turma-filter-btn').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-            document.querySelectorAll('.turma-filter-btn').forEach(b => {
-                b.style.background = 'transparent';
-                b.style.color = 'var(--text-muted)';
-                b.style.borderColor = 'rgba(255,255,255,0.2)';
-            });
-            e.target.style.background = 'var(--accent)';
-            e.target.style.color = 'white';
-            e.target.style.borderColor = 'var(--accent)';
-            window.activeTurmaFilter = e.target.getAttribute('data-turma');
+    window.activeTurmaFilter = '';
+    const classButtons = app.querySelectorAll('.turma-filter-btn');
+    classButtons.forEach(button => {
+        button.setAttribute('aria-pressed', String(!button.dataset.turma));
+        button.addEventListener('click', () => {
+            window.activeTurmaFilter = button.dataset.turma;
+            classButtons.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
             reRenderAdminTable();
         });
     });
@@ -810,7 +833,7 @@ export async function renderAdminDashboard(email) {
     document.getElementById('fv-btn-manual-pay').addEventListener('click', () => submeterAjusteManual("Pago"));
     document.getElementById('fv-btn-manual-unpay').addEventListener('click', () => submeterAjusteManual("Em Aberto"));
 
-    document.getElementById('finance-search-input').addEventListener('keyup', renderizarFinanceiro);
+    document.getElementById('finance-search-input').addEventListener('input', renderizarFinanceiro);
     document.getElementById('finance-turma-filter').addEventListener('change', renderizarFinanceiro);
 
     if (hasReportAccess) {
@@ -827,7 +850,7 @@ export async function renderAdminDashboard(email) {
             }
             filtrarERenderizarRelatorio();
         });
-        document.getElementById('report-search-input').addEventListener('keyup', filtrarERenderizarRelatorio);
+        document.getElementById('report-search-input').addEventListener('input', filtrarERenderizarRelatorio);
     }
 
     // Delegação de Eventos para os elementos dinâmicos das tabelas/listas
@@ -1028,6 +1051,7 @@ function reRenderAdminTable() {
         return isRightTurma && matchesSearch;
     });
 
+    document.getElementById('student-count').textContent = filteredUsers.length + ' de ' + window.allUsers.length;
     renderAdminTable(filteredUsers, role);
 }
 
@@ -1129,7 +1153,7 @@ async function openUserDetails(emailBusca, nome, options = {}) {
             const todayInput = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
             html += `<form id="assentamento-form" style="margin-top:24px;padding:18px;border:1px solid var(--glass-border);border-radius:14px;display:grid;gap:12px">
                 <strong>Registrar assentamento ou reforço</strong>
-                <label>Ritual <select name="tipo" required style="width:100%;padding:10px"><option value="esquerda">Assentamento de Esquerda</option><option value="entidade">Assentamento de Entidade</option></select></label>
+                <label>Tipo de assentamento <select name="tipo" required style="width:100%;padding:10px"><option value="esquerda">Esquerda</option><option value="entidade">Entidade</option></select></label>
                 <label>Registro <select name="etapa" required style="width:100%;padding:10px"><option value="inicial">Assentamento inicial</option><option value="reforco">Reforço anual</option></select></label>
                 <label>Data em que foi realizado <input name="data" type="date" required max="${todayInput}" value="${todayInput}" style="width:100%;padding:10px"></label>
                 <label>Observações (opcional) <textarea name="notas" maxlength="1000" rows="2" style="width:100%;padding:10px"></textarea></label>
@@ -1241,6 +1265,14 @@ function switchTab(tab) {
     if (!selectedTab) return;
     document.querySelectorAll('.tab-container .tab-button[data-tab]').forEach(btn => btn.classList.remove('active'));
     selectedTab.classList.add('active');
+    document.getElementById('current-section').textContent = selectedTab.textContent;
+    selectedTab.closest('nav').querySelector('[aria-current]')?.removeAttribute('aria-current');
+    selectedTab.setAttribute('aria-current', 'page');
+    if (window.matchMedia('(max-width: 1049px)').matches) {
+        requestAnimationFrame(() => document.getElementById('section-' + tab)?.scrollIntoView());
+    } else {
+        window.scrollTo(0, 0);
+    }
 
     adminSection.classList.add('hidden');
     studentSection.classList.add('hidden');
@@ -1299,20 +1331,23 @@ function switchTab(tab) {
 
 async function carregarDashboard() {
     const btnEx = document.getElementById('btn-export-pdf');
-    if (btnEx) btnEx.innerText = "Carregando...";
-
+    const refresh = document.getElementById('refresh-dashboard');
+    const status = document.getElementById('dashboard-status');
+    if (refresh.disabled) return;
+    refresh.disabled = true;
+    btnEx.disabled = true;
+    status.textContent = 'Consultando presenças…';
     try {
         const json = await apiFetch('getDashboardStats');
-
-        if (json.status === "success") {
-            window.dashboardCarregado = true;
-            if (btnEx) btnEx.innerText = "📄 Exportar PDF";
-            renderizarDashboard(json.data);
-        } else {
-            if (btnEx) btnEx.innerText = "Erro!";
-        }
-    } catch (e) {
-        if (btnEx) btnEx.innerText = "Erro de conexão!";
+        if (json.status !== 'success') throw new Error();
+        renderizarDashboard(json.data);
+        window.dashboardCarregado = true;
+        status.textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'});
+    } catch {
+        status.textContent = 'Falha na consulta. Toque em Atualizar dados para tentar novamente.';
+    } finally {
+        refresh.disabled = false;
+        btnEx.disabled = !window.dashboardCarregado;
     }
 }
 
@@ -1324,6 +1359,8 @@ function renderizarDashboard(stats) {
     const assiduosContainer = document.getElementById('ranking-assiduos');
     const ausentesContainer = document.getElementById('ranking-ausentes');
 
+    assiduosContainer.textContent = 'Sem dados de frequência.';
+    ausentesContainer.textContent = 'Sem dados de ausências.';
     if (stats.ranking && stats.ranking.assiduos.length > 0) {
         assiduosContainer.innerHTML = stats.ranking.assiduos.map((m, i) => `
             <div style="display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; background: rgba(34, 197, 94, 0.05); border: 1px solid rgba(34, 197, 94, 0.1); border-radius: 16px; transition: all 0.3s ease;">
@@ -1386,8 +1423,24 @@ function renderizarDashboard(stats) {
         }
     }
 
+    const charts = document.getElementById('chartEvolucao').closest('.chart-container-card').parentElement;
+    charts.querySelector('.chart-summary')?.remove();
+    const summary = document.createElement('div');
+    summary.className = 'chart-summary';
+    for (const [name, value] of [['Sexta', stats.barChart.sexta], ['Sábado', stats.barChart.sabado], ['Domingo', stats.barChart.domingo]]) {
+        const item = document.createElement('span');
+        item.textContent = name + ' ' + (value == null ? '—' : value + '%');
+        summary.append(item);
+    }
+    charts.prepend(summary);
+    charts.classList.toggle('charts-offline', !window.Chart);
+    if (!window.Chart) {
+        const history = document.createElement('p');
+        history.textContent = stats.lineChart.labels.map((date, i) => date + ' · ' + stats.lineChart.data[i] + '%').join('  /  ') || 'Sem histórico de presença.';
+        summary.append(history);
+    }
     if (window.Chart) {
-        Chart.defaults.color = "#94a3b8";
+        Chart.defaults.color = "#bac6da";
         Chart.defaults.font.family = "'Inter', sans-serif";
 
         const ctxEvolucao = document.getElementById('chartEvolucao').getContext('2d');
@@ -1417,11 +1470,11 @@ function renderizarDashboard(stats) {
                     y: {
                         min: 0, max: 100,
                         grid: { color: 'rgba(255,255,255,0.03)' },
-                        ticks: { color: '#64748b', callback: function (v) { return v + '%' } }
+                        ticks: { color: '#bac6da', stepSize: 20, callback: function (v) { return v + '%' } }
                     },
                     x: {
                         grid: { display: false },
-                        ticks: { color: '#64748b' }
+                        ticks: { color: '#bac6da' }
                     }
                 },
                 plugins: { legend: { display: false } }
@@ -1433,7 +1486,7 @@ function renderizarDashboard(stats) {
         window.chartTurmasInstance = new Chart(ctxTurmas, {
             type: 'bar',
             data: {
-                labels: ['Sexta-feira', 'Sábado', 'Domingo'],
+                labels: ['Sexta', 'Sábado', 'Domingo'],
                 datasets: [{
                     label: 'Assiduidade Média',
                     data: [stats.barChart.sexta, stats.barChart.sabado, stats.barChart.domingo || 0],
@@ -1446,7 +1499,7 @@ function renderizarDashboard(stats) {
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                scales: { y: { min: 0, max: 100, ticks: { callback: function (v) { return v + '%' } } } },
+                scales: { y: { min: 0, max: 100, ticks: { stepSize: 20, callback: function (v) { return v + '%' } } } },
                 plugins: { legend: { display: false } }
             }
         });
@@ -2008,7 +2061,7 @@ function filtrarERenderizarRelatorio() {
     
     // Renderizar
     loader.classList.remove('active');
-    resultsCount.innerText = `${filtered.length} médium(ns) encontrado(s)`;
+    resultsCount.innerText = filtered.length === 1 ? '1 médium encontrado' : filtered.length + ' médiuns encontrados';
     
     if (filtered.length === 0) {
         tableContainer.style.display = 'none';
@@ -2188,6 +2241,9 @@ async function carregarFinanceiro() {
     const pendingContainer = document.getElementById('finance-pending-container');
     const tableBody = document.getElementById('finance-table-body');
     
+    window.financeData = null;
+    document.getElementById('finance-count').textContent = '';
+    document.getElementById('pending-count').textContent = '';
     if (pendingContainer) pendingContainer.innerHTML = '<div class="loader active"></div>';
     if (tableBody) tableBody.innerHTML = '<tr><td colspan="13" style="text-align:center;"><div class="loader active"></div></td></tr>';
     
@@ -2215,6 +2271,7 @@ function renderizarFinanceiro() {
     
     // 1. Renderizar Comprovantes Pendentes
     const pending = window.financeData.pending || [];
+    document.getElementById('pending-count').textContent = pending.length;
     if (pending.length === 0) {
         pendingContainer.innerHTML = '<span style="color: var(--text-muted); font-size: 0.9rem; text-align: center; padding: 20px 0; display: block;">Nenhum comprovante pendente de validação.</span>';
     } else {
@@ -2225,7 +2282,7 @@ function renderizarFinanceiro() {
                     <div style="flex: 1; min-width: 200px;">
                         <div style="font-weight: 700; color: #fff; font-size: 1rem;">${p.nome}</div>
                         <div style="font-size: 0.75rem; color: var(--text-muted); font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; margin-top: 4px;">
-                            Mês: <strong style="color: var(--accent)">${p.mes}</strong> | E-mail: ${p.email}
+                            <strong style="color: var(--accent)">${p.mes}</strong><br>${p.email}
                         </div>
                         ${p.obsAluno ? `
                         <div style="margin-top: 8px; font-size: 0.8rem; color: #cbd5e1; background: rgba(0,0,0,0.15); padding: 8px 12px; border-radius: 6px; border-left: 3px solid var(--primary); max-width: 100%;">
@@ -2234,10 +2291,10 @@ function renderizarFinanceiro() {
                     </div>
                     <div style="display: flex; gap: 8px;">
                         <a href="${p.link}" target="_blank" style="padding: 10px 14px; font-size: 0.8rem; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.15); color: #fff; border-radius: 10px; cursor: pointer; text-decoration: none; font-weight: 600; display: inline-flex; align-items: center; gap: 6px;">
-                            📎 Ver Arquivo
+                            Ver arquivo
                         </a>
                         <button class="btn-verify-receipt-trigger" data-email="${p.email}" data-nome="${p.nome}" data-month="${p.mes}" data-link="${p.link}" data-obs="${encodeURIComponent(p.obsAluno || "")}" style="padding: 10px 14px; font-size: 0.8rem; background: var(--primary); color: #fff; border-radius: 10px; cursor: pointer; font-weight: 600; border: none;">
-                            Validar ⚖️
+                            Validar
                         </button>
                     </div>
                 </div>
@@ -2262,6 +2319,7 @@ function renderizarFinanceiro() {
         return matchesSearch && matchesTurma;
     });
     
+    document.getElementById('finance-count').textContent = filteredUsers.length + ' de ' + users.length + ' alunos';
     if (filteredUsers.length === 0) {
         tableBody.innerHTML = '<tr><td colspan="13" style="text-align:center; color:var(--text-muted); padding:20px;">Nenhum aluno encontrado com os filtros selecionados.</td></tr>';
         return;
@@ -2302,7 +2360,7 @@ function renderizarFinanceiro() {
             
             cellsHtml += `
                 <td class="finance-cell" data-email="${u.email}" data-nome="${u.nome}" data-month="${m}" data-link="${link}" data-obs="${encodeURIComponent(obsAluno)}" style="text-align: center; vertical-align: middle; padding: 12px 6px; cursor: pointer; transition: all 0.2s;" onmouseover="this.style.background='rgba(255,255,255,0.03)'" onmouseout="this.style.background='transparent'">
-                    <span title="${description}" aria-label="${description}" style="font-size: 1.15rem; color: ${color}; filter: drop-shadow(0 0 4px ${color}30);">${symbol}</span>
+                    <button class="month-action" title="${description}" aria-label="${ritualText(u.nome)}, ${m}, ${description}"><span>${m.slice(0, 3)}</span><b style="color:${color}">${symbol}</b></button>
                 </td>
             `;
         });
@@ -2470,14 +2528,14 @@ export async function carregarBiblioteca() {
 
         const searchLoansInput = document.getElementById('lib-search-loans-input');
         if (searchLoansInput) {
-            searchLoansInput.addEventListener('keyup', (e) => {
+            searchLoansInput.addEventListener('input', (e) => {
                 renderLibLoans(e.target.value);
             });
         }
 
         const searchBooksInput = document.getElementById('lib-search-books-input');
         if (searchBooksInput) {
-            searchBooksInput.addEventListener('keyup', (e) => {
+            searchBooksInput.addEventListener('input', (e) => {
                 renderLibBooks(e.target.value);
             });
         }

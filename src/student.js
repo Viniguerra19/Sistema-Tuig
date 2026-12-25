@@ -10,6 +10,7 @@ export async function renderStudentDashboard(email, targetContainerId = 'app') {
 
     // HTML Base do Aluno
     app.innerHTML = `
+        <nav class="student-links" aria-label="Ir para"></nav>
         <div class="dashboard-grid">
             <!-- Coluna Esquerda: Perfil e Logout -->
             <div class="profile-sidebar">
@@ -93,6 +94,38 @@ export async function renderStudentDashboard(email, targetContainerId = 'app') {
         </div>
     `;
 
+    const shortcuts = app.querySelector('.student-links');
+    const destinations = [
+        ['Presença', '.main-content-area > .presence-card'],
+        ['Frequência', '#frequency-card-container'],
+        ['Mensalidades', '#payment-card-container'],
+        ['Cursos', '#courses-card-container'],
+        ['Biblioteca', '#library-card-container'],
+        ['Rituais', '#rituals-list'],
+        ['Reflexão', '#reflection-student-container'],
+        ['Feedback', '[data-anonymous-feedback]'],
+        ['Meu vínculo', '[data-membership-self]']
+    ];
+    for (const [label, selector] of destinations) {
+        const section = app.querySelector(selector);
+        if (!section) continue;
+        const link = document.createElement('button');
+        link.textContent = label;
+        link.addEventListener('click', () => {
+            section.tabIndex = -1;
+            section.focus({ preventScroll: true });
+            section.scrollIntoView({ block: 'start' });
+        });
+        const refresh = () => {
+            link.hidden = section.hidden || !section.textContent.trim() || section.style.display === 'none';
+        };
+        new MutationObserver(refresh).observe(section, {
+            childList: true, attributes: true, attributeFilter: ['hidden', 'style']
+        });
+        refresh();
+        shortcuts.append(link);
+    }
+
     // Injeta Modal (se não existir)
     let modalsContainer = document.getElementById('modals-container');
     if (!modalsContainer) {
@@ -120,15 +153,15 @@ export async function renderStudentDashboard(email, targetContainerId = 'app') {
                 <div class="modal-content">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:32px;">
                         <h2 style="margin:0; font-size:1.5rem; font-weight:800; letter-spacing:-0.03em;">Meu Histórico</h2>
-                        <span id="close-history-modal" class="close-modal" style="position:static; color:#fff; font-size:1.8rem; line-height:1;">&times;</span>
+                        <button type="button" id="close-history-modal" class="close-modal" aria-label="Fechar">&times;</button>
                     </div>
 
                     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 16px; margin-bottom: 32px;">
-                        <select id="filter-year" style="padding: 14px; background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 12px; font-size: 0.9rem; outline: none; transition: all 0.3s;" onfocus="this.style.borderColor='var(--primary)'" onblur="this.style.borderColor='rgba(255,255,255,0.1)'">
+                        <select id="filter-year" aria-label="Ano" style="padding: 14px; background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 12px; font-size: 0.9rem; outline: none; transition: all 0.3s;" onfocus="this.style.borderColor='var(--primary)'" onblur="this.style.borderColor='rgba(255,255,255,0.1)'">
                             <option value="all">Anos</option>
                             <option value="2026">2026</option>
                         </select>
-                        <select id="filter-month" style="padding: 14px; background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 12px; font-size: 0.9rem; outline: none; transition: all 0.3s;" onfocus="this.style.borderColor='var(--primary)'" onblur="this.style.borderColor='rgba(255,255,255,0.1)'">
+                        <select id="filter-month" aria-label="Mês" style="padding: 14px; background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); color: #fff; border-radius: 12px; font-size: 0.9rem; outline: none; transition: all 0.3s;" onfocus="this.style.borderColor='var(--primary)'" onblur="this.style.borderColor='rgba(255,255,255,0.1)'">
                             <option value="all">Meses</option>
                         </select>
                     </div>
@@ -145,7 +178,7 @@ export async function renderStudentDashboard(email, targetContainerId = 'app') {
                 <div class="modal-content">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:32px;">
                         <h2 style="margin:0; font-size:1.5rem; font-weight:800; letter-spacing:-0.03em;">Justificar Falta</h2>
-                        <span id="close-justification-modal" class="close-modal" style="position:static; color:#fff; font-size:1.8rem; line-height:1;">&times;</span>
+                        <button type="button" id="close-justification-modal" class="close-modal" aria-label="Fechar">&times;</button>
                     </div>
 
                     <p style="color:var(--text-muted); font-size:0.95rem; line-height:1.5; margin-bottom: 24px;">
@@ -172,7 +205,7 @@ export async function renderStudentDashboard(email, targetContainerId = 'app') {
                 <div class="modal-content" style="max-width: 450px; width: 100%;">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:24px;">
                         <h2 style="margin:0; font-size:1.5rem; font-weight:800; letter-spacing:-0.03em;">Enviar Comprovante</h2>
-                        <span id="close-upload-receipt-modal" class="close-modal" style="position:static; color:#fff; font-size:1.8rem; line-height:1;">&times;</span>
+                        <button type="button" id="close-upload-receipt-modal" class="close-modal" aria-label="Fechar">&times;</button>
                     </div>
 
                     <p style="color:var(--text-muted); font-size:0.9rem; margin-bottom: 20px;">
@@ -664,8 +697,9 @@ function showUserData(data) {
                 Você compareceu a <strong style="color:#fff; font-size: 1rem;">${data.frequencyStats.present}</strong> de <strong style="color:#fff; font-size: 1rem;">${data.frequencyStats.total}</strong> eventos.
             </p>
 
+            <progress class="attendance-progress" aria-label="Presenças em eventos" max="${Number(data.frequencyStats.total)}" value="${Number(data.frequencyStats.present)}"></progress>
             <button id="btn-open-history" style="width:100%; padding:12px; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); color:#fff; border-radius:8px; cursor:pointer; font-size:0.9rem; display:flex; align-items:center; justify-content:center; gap:8px;">
-                <span>📅</span> Ver Histórico Completo
+                <span>📅</span> Histórico e justificativas
             </button>
         `;
         frequencyContainer.appendChild(freqDiv);
@@ -1306,7 +1340,7 @@ export async function renderStudentCourses(email) {
             </div>
 
             <div id="courses-loading" class="loader active"></div>
-            <div id="student-courses-list" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 16px;"></div>
+            <div id="student-courses-list" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 16px; margin-top: 16px;"></div>
         </div>
     `;
 
@@ -1448,7 +1482,7 @@ function openCourseEnrollModal(email, courseName, priceStr, userName, userTurma)
                 <div class="modal-content" style="max-width: 480px; width: 95%;">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
                         <h2 style="margin:0; font-size:1.4rem; font-weight:800; letter-spacing:-0.03em;">Inscrição no Curso</h2>
-                        <span id="close-course-enroll-modal" class="close-modal" style="position:static; color:#fff; font-size:1.8rem; line-height:1; cursor:pointer;">&times;</span>
+                        <button type="button" id="close-course-enroll-modal" class="close-modal" aria-label="Fechar">&times;</button>
                     </div>
 
                     <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 16px; border-radius: 14px; margin-bottom: 16px;">

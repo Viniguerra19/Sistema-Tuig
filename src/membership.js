@@ -50,10 +50,10 @@ export async function renderMembershipAdmin(root, email) {
     root.innerHTML = '<h3>Vínculos e solicitações</h3><p>Carregando…</p>';
     try {
         const members = await call('membershipList', { email });
-        root.innerHTML = '<h3>Vínculos e solicitações</h3><label>Buscar por nome ou e-mail<input type="search"></label><div data-list></div><div data-confirm></div><p role="status"></p>';
+        root.innerHTML = '<h3>Vínculos e solicitações</h3><label>Buscar por nome ou e-mail<input type="search" placeholder="Nome ou e-mail"></label><div data-list></div><div data-confirm></div><p role="status"></p>';
         const draw = () => {
             const query = root.querySelector('input').value.toLowerCase();
-            root.querySelector('[data-list]').innerHTML = members.filter(m => `${m.name} ${m.email}`.toLowerCase().includes(query)).map(m => `<details class="card"><summary>${escape(m.name)} — ${escape(m.status)}</summary><p>${escape(m.email)} · ${escape(m.turma)}</p><p>${escape(m.notes)}</p><label>Observação<input data-note maxlength="1000"></label><button data-op="away" data-email="${escape(m.email)}">Afastar</button> <button data-op="activate" data-email="${escape(m.email)}">Reativar</button> <button data-op="preview" data-email="${escape(m.email)}">Deletar todos os dados</button></details>`).join('');
+            root.querySelector('[data-list]').innerHTML = members.filter(m => `${m.name} ${m.email}`.toLowerCase().includes(query)).map(m => `<details class="card"><summary>${escape(m.name)} — ${escape(m.status)}</summary><p>${escape(m.email)} · ${escape(m.turma)}</p><p>${escape(m.notes)}</p><label>Observação<input data-note maxlength="1000"></label><button data-op="away" data-email="${escape(m.email)}">Afastar</button> <button data-op="activate" data-email="${escape(m.email)}">Reativar</button> <button data-op="preview" data-email="${escape(m.email)}">Deletar todos os dados</button></details>`).join('') || '<p role="status">Nenhum vínculo encontrado.</p>';
             root.querySelectorAll('[data-op]').forEach(button => button.onclick = async () => {
                 const data = { email, target: button.dataset.email, operation: button.dataset.op, notes: button.closest('details').querySelector('[data-note]').value };
                 const area = root.querySelector('[data-confirm]'); area.replaceChildren();
